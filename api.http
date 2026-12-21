@@ -1,0 +1,76 @@
+@baseUrl = http://localhost:3001
+@adminToken = replace-with-a-fictional-supabase-admin-access-token
+@feedbackId = 00000000-0000-4000-8000-000000000001
+@categoryId = 00000000-0000-4000-8000-000000000002
+
+### 1. Public: list the seeded feedback categories
+GET {{baseUrl}}/api/categories
+Accept: application/json
+
+### Expected: 200
+# { "categories": [{ "id": "...", "name": "Academic Concerns", "description": "..." }] }
+
+### 2. Public: submit fictional anonymous feedback
+POST {{baseUrl}}/api/feedback
+Content-Type: application/json
+Accept: application/json
+
+{
+  "type": "complaint",
+  "category": "Facilities and Equipment",
+  "message": "The sample classroom projector sometimes loses its connection during class."
+}
+
+### Expected: 201
+# { "message": "Feedback submitted successfully.", "feedback": { "id": "...", "type": "complaint", "category": "Facilities and Equipment", "status": "Pending", "created_at": "..." } }
+
+### 2a. Public: invalid request (expected 400)
+POST {{baseUrl}}/api/feedback
+Content-Type: application/json
+Accept: application/json
+
+{
+  "type": "other",
+  "category": "Other",
+  "message": "This fictional message uses an invalid feedback type."
+}
+
+### Expected: 400
+# { "error": "INVALID_TYPE", "message": "Type must be complaint or suggestion." }
+
+### 3. Administrator: search/filter feedback (replace token with a test admin token)
+GET {{baseUrl}}/api/feedback?search=projector&status=Pending
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### Expected: 200
+# { "feedback": [{ "id": "...", "type": "complaint", "message": "...", "status": "Pending", "category": { "id": "...", "name": "Facilities and Equipment" } }], "count": 1, "limit": 100 }
+
+### 3a. Administrator-only route without a token (expected 401)
+GET {{baseUrl}}/api/feedback
+Accept: application/json
+
+### Expected: 401
+# { "error": "ADMIN_AUTH_REQUIRED", "message": "A valid administrator sign-in is required." }
+
+### 4. Administrator: update status, add a note, and optionally correct category
+# Replace @feedbackId and @categoryId with IDs from your test Supabase project.
+PATCH {{baseUrl}}/api/feedback/{{feedbackId}}/status
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "status": "Under Review",
+  "admin_note": "Fictional note: include this in the next facilities check.",
+  "category_id": "{{categoryId}}"
+}
+
+### Expected: 200
+# { "message": "Feedback updated successfully.", "feedback": { "id": "...", "status": "Under Review", "category_id": "..." } }
+
+### Expected errors
+# Missing or invalid administrator token: 401; valid non-admin token: 403.
+# Unsupported status/category, invalid IDs, malformed JSON, or invalid text: 400.
+# More than five public submissions from one IP within 15 minutes: 429.
+# Backend not configured or Supabase unavailable: 503.

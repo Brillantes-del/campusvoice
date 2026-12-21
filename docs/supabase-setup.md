@@ -30,14 +30,17 @@ The SQL helper `public.is_campusvoice_admin()` reads this trusted JWT claim. Pol
 
 ## 4. Keys and environment variables
 
-Use the dashboard's **Project Settings → API** page to find the project URL and keys. Configure them as environment variables when backend/auth integration is implemented:
+Use the dashboard's **Project Settings → API** page to find the project URL and keys. For local backend development, copy the root `.env.example` to `.env` and replace the Supabase placeholders with project values:
 
 - `SUPABASE_URL`: project URL, used by the server.
 - `SUPABASE_ANON_KEY`: public/anon key, used for Supabase Auth sign-in in the browser if needed. A public anon key is not an administrator credential; RLS still applies.
 - `SUPABASE_SERVICE_ROLE_KEY`: server-only key for the backend. It bypasses RLS, so never put it in React code, a `VITE_` variable, source control, or browser requests. The server must perform authorization checks before using it.
 - `GEMINI_API_KEY`: server-only key for the later AI integration; do not add it to the frontend.
+- `PORT`: optional API port; defaults to `3001`.
+- `CLIENT_ORIGIN`: optional comma-separated list of allowed browser origins; defaults to `http://localhost:5173`.
+- `TRUST_PROXY`: leave `false` locally. Set `true` only when deployed behind a trusted single reverse proxy so the public submission rate limiter can use the originating client IP.
 
-For deployment, enter secrets in the hosting provider's environment-variable settings. For local development, store secrets in a local ignored environment file or the operating system environment. Never commit real values or copy keys into docs, screenshots, issue trackers, or prompts. The starter currently contains no Supabase or Gemini credentials.
+Run the API server with `npm run dev --workspace server`. For deployment, enter secrets in the hosting provider's environment-variable settings. For local development, store secrets in the local ignored `.env` file or the operating system environment. Never commit real values or copy keys into docs, screenshots, issue trackers, or prompts. The starter contains no Supabase or Gemini credentials.
 
 ## 5. RLS behavior
 
