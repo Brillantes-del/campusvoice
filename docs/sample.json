@@ -1,0 +1,25 @@
+{
+  "description": "Fictional example only. No student identity or personal information is included.",
+  "request": {
+    "method": "POST",
+    "path": "/api/feedback",
+    "body": {
+      "type": "complaint",
+      "category": "Facilities and Equipment",
+      "message": "The projector in the sample lecture room sometimes loses its connection during class."
+    }
+  },
+  "response": {
+    "statusCode": 201,
+    "body": {
+      "message": "Feedback submitted successfully.",
+      "feedback": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "complaint",
+        "category": "Facilities and Equipment",
+        "status": "Pending",
+        "created_at": "2026-01-15T09:30:00.000Z"
+      }
+    }
+  }
+}
