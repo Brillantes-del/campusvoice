@@ -280,7 +280,7 @@ function StudentFeedbackPage() {
 
       <footer className="site-footer">
         <span>CampusVoice <span aria-hidden="true">·</span> Medina College</span>
-        <span>Supporting a better learning environment</span>
+        <span>Supporting a better learning environment <a className="student-admin-link" href="/admin">Administrator</a></span>
       </footer>
     </div>
   );

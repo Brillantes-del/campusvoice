@@ -116,7 +116,7 @@ export function createSupabaseRepository() {
     async listFeedback({ search, status, categoryId }) {
       let query = supabase
         .from('feedback')
-        .select('id,type,message,status,created_at,updated_at,category:categories(id,name)')
+        .select('id,type,message,status,created_at,updated_at,category:categories(id,name),history:feedback_updates(id,status,admin_note,created_at)')
         .order('created_at', { ascending: false })
         .limit(100);
 

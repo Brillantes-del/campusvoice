@@ -1,27 +1,50 @@
-export async function submitFeedback(feedback) {
-  let response;
+async function apiRequest(path, { method = 'GET', body, accessToken } = {}) {
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
+  let response;
   try {
-    response = await fetch('/api/feedback', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(feedback),
-    });
+    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new Error('CampusVoice could not reach the server. Please try again in a moment.');
   }
 
   const result = await response.json().catch(() => null);
-
   if (!response.ok) {
-    throw new Error(result?.message || 'Your feedback could not be submitted. Please try again.');
+    const error = new Error(result?.message || 'The request could not be completed.');
+    error.code = result?.error;
+    error.status = response.status;
+    throw error;
   }
 
   if (!result || typeof result !== 'object' || Array.isArray(result)) {
     throw new Error('The server returned an unexpected response. Please try again.');
   }
-
   return result;
+}
+
+export async function submitFeedback(feedback) {
+  return apiRequest('/api/feedback', { method: 'POST', body: feedback });
+}
+
+export async function getCategories() {
+  return apiRequest('/api/categories');
+}
+
+export async function getFeedback(accessToken, filters = {}) {
+  const params = new URLSearchParams();
+  if (filters.search?.trim()) params.set('search', filters.search.trim());
+  if (filters.status) params.set('status', filters.status);
+  if (filters.categoryId) params.set('category_id', filters.categoryId);
+  const query = params.toString();
+  return apiRequest(`/api/feedback${query ? `?${query}` : ''}`, { accessToken });
+}
+
+export async function updateFeedbackStatus(accessToken, feedbackId, update) {
+  return apiRequest(`/api/feedback/${feedbackId}/status`, {
+    method: 'PATCH',
+    accessToken,
+    body: update,
+  });
 }

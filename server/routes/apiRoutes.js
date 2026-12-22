@@ -114,7 +114,7 @@ function validateStatusBody(body) {
   return { status: body.status, adminNote, categoryId };
 }
 
-export function createApiRouter({ repository, verifyAdminToken, rateLimitOptions } = {}) {
+export function createApiRouter({ repository, verifyAdminToken, aiClassifier, rateLimitOptions } = {}) {
   if (!repository) throw new Error('An API repository is required.');
   const router = Router();
   const requireAdmin = createRequireAdmin(verifyAdminToken);
@@ -123,7 +123,18 @@ export function createApiRouter({ repository, verifyAdminToken, rateLimitOptions
   router.post('/feedback', publicRateLimit, async (request, response, next) => {
     try {
       const input = validateFeedbackBody(request.body);
-      const record = await repository.createFeedback(input);
+      let suggestedCategory = 'Other';
+      if (aiClassifier) {
+        try {
+          suggestedCategory = await aiClassifier(input.message);
+        } catch {
+          suggestedCategory = 'Other';
+        }
+      }
+      const finalCategory = CATEGORIES.includes(suggestedCategory)
+        ? suggestedCategory
+        : 'Other';
+      const record = await repository.createFeedback({ ...input, category: finalCategory });
       if (!record?.id) {
         throw new HttpError(503, 'The database did not confirm the submission.', 'SUBMISSION_NOT_CONFIRMED');
       }

@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import { createSupabaseRepository, verifySupabaseAdminToken } from './config/supabase.js';
 import { HttpError } from './errors.js';
+import { createGeminiCategoryClassifier } from './services/geminiCategoryService.js';
 import { createApiRouter } from './routes/apiRoutes.js';
 
 function getAllowedOrigins() {
@@ -9,7 +10,7 @@ function getAllowedOrigins() {
   return configuredOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
 }
 
-export function createApp({ repository = createSupabaseRepository(), verifyAdminToken = verifySupabaseAdminToken, rateLimitOptions } = {}) {
+export function createApp({ repository = createSupabaseRepository(), verifyAdminToken = verifySupabaseAdminToken, aiClassifier = createGeminiCategoryClassifier(), rateLimitOptions } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
@@ -22,7 +23,7 @@ export function createApp({ repository = createSupabaseRepository(), verifyAdmin
     },
   }));
   app.use(express.json({ limit: '12kb', strict: true }));
-  app.use('/api', createApiRouter({ repository, verifyAdminToken, rateLimitOptions }));
+  app.use('/api', createApiRouter({ repository, verifyAdminToken, aiClassifier, rateLimitOptions }));
 
   app.use((_request, response) => {
     response.status(404).json({ error: 'NOT_FOUND', message: 'API route not found.' });
