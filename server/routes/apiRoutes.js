@@ -11,6 +11,7 @@ import {
 import { HttpError } from '../errors.js';
 import { createRequireAdmin } from '../middleware/requireAdmin.js';
 import { createPublicRateLimit } from '../middleware/publicRateLimit.js';
+import { isValidReferenceCode, generateReferenceCode } from '../services/referenceCodeService.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SEARCH_CHARACTERS = /[^\p{L}\p{N}\s'-]/gu;
@@ -64,10 +65,10 @@ function validateFeedbackBody(body) {
 }
 
 function validateFeedbackQuery(query) {
-  const allowedFields = ['search', 'status', 'category_id'];
+  const allowedFields = ['search', 'status', 'category_id', 'archived'];
   for (const key of Object.keys(query)) {
     if (!allowedFields.includes(key)) {
-      throw new HttpError(400, 'Use only search, status, and category_id filters.', 'UNSUPPORTED_FILTER');
+      throw new HttpError(400, 'Use only search, status, category_id, and archived filters.', 'UNSUPPORTED_FILTER');
     }
   }
 
@@ -82,14 +83,59 @@ function validateFeedbackQuery(query) {
     throw new HttpError(400, 'Category ID must be a valid UUID.', 'INVALID_CATEGORY_ID');
   }
 
-  return { search, status, categoryId };
+  let archived = false;
+  if (query.archived !== undefined) {
+    if (!['true', 'false'].includes(query.archived)) {
+      throw new HttpError(400, 'Archived must be true or false.', 'INVALID_ARCHIVED_FILTER');
+    }
+    archived = query.archived === 'true';
+  }
+
+  return { search, status, categoryId, archived };
 }
 
 function validateStatusBody(body) {
   if (!isPlainObject(body)) {
-    throw new HttpError(400, 'Send a JSON object with a status and optional administrative note or category_id.', 'INVALID_BODY');
+    throw new HttpError(400, 'Send a JSON object with a status or archive/restore action.', 'INVALID_BODY');
   }
-  rejectUnknownFields(body, ['status', 'admin_note', 'category_id']);
+  rejectUnknownFields(body, ['status', 'admin_note', 'category_id', 'action', 'reason', 'is_archived']);
+
+  if (body.is_archived !== undefined) {
+    if (typeof body.is_archived !== 'boolean') {
+      throw new HttpError(400, 'is_archived must be true or false.', 'INVALID_IS_ARCHIVED');
+    }
+    if (body.is_archived === false) {
+      return { action: 'restore', reason: typeof body.reason === 'string' ? body.reason.trim() || null : null };
+    }
+    let archiveReason = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (!archiveReason) {
+      throw new HttpError(400, 'An archive reason is required.', 'ARCHIVE_REASON_REQUIRED');
+    }
+    if (archiveReason.length > MAX_ADMIN_NOTE_LENGTH) {
+      throw new HttpError(400, `Moderation reason must be text with at most ${MAX_ADMIN_NOTE_LENGTH} characters.`, 'INVALID_MODERATION_REASON');
+    }
+    return { action: 'archive', reason: archiveReason };
+  }
+
+  if (body.action !== undefined) {
+    if (!['archive', 'restore'].includes(body.action)) {
+      throw new HttpError(400, 'Action must be archive or restore.', 'INVALID_MODERATION_ACTION');
+    }
+
+    let reason = null;
+    if (body.reason !== undefined && body.reason !== null) {
+      if (typeof body.reason !== 'string' || body.reason.length > MAX_ADMIN_NOTE_LENGTH) {
+        throw new HttpError(400, `Moderation reason must be text with at most ${MAX_ADMIN_NOTE_LENGTH} characters.`, 'INVALID_MODERATION_REASON');
+      }
+      reason = body.reason.trim() || null;
+    }
+
+    if (body.action === 'archive' && !reason) {
+      throw new HttpError(400, 'An archive reason is required.', 'ARCHIVE_REASON_REQUIRED');
+    }
+
+    return { action: body.action, reason };
+  }
 
   if (!FEEDBACK_STATUSES.includes(body.status)) {
     throw new HttpError(400, 'Choose a valid feedback status.', 'INVALID_STATUS');
@@ -114,11 +160,12 @@ function validateStatusBody(body) {
   return { status: body.status, adminNote, categoryId };
 }
 
-export function createApiRouter({ repository, verifyAdminToken, aiClassifier, rateLimitOptions } = {}) {
+export function createApiRouter({ repository, verifyAdminToken, aiClassifier, rateLimitOptions, trackingRateLimitOptions, referenceCodeGenerator = generateReferenceCode } = {}) {
   if (!repository) throw new Error('An API repository is required.');
   const router = Router();
   const requireAdmin = createRequireAdmin(verifyAdminToken);
   const publicRateLimit = createPublicRateLimit(rateLimitOptions);
+  const trackingRateLimit = createPublicRateLimit({ windowMs: 15 * 60 * 1000, maxRequests: 10, ...trackingRateLimitOptions });
 
   router.post('/feedback', publicRateLimit, async (request, response, next) => {
     try {
@@ -134,7 +181,19 @@ export function createApiRouter({ repository, verifyAdminToken, aiClassifier, ra
       const finalCategory = CATEGORIES.includes(suggestedCategory)
         ? suggestedCategory
         : 'Other';
-      const record = await repository.createFeedback({ ...input, category: finalCategory });
+      let record;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          record = await repository.createFeedback({
+            ...input,
+            category: finalCategory,
+            referenceCode: referenceCodeGenerator(),
+          });
+          break;
+        } catch (error) {
+          if (error.code !== 'REFERENCE_CODE_COLLISION' || attempt === 2) throw error;
+        }
+      }
       if (!record?.id) {
         throw new HttpError(503, 'The database did not confirm the submission.', 'SUBMISSION_NOT_CONFIRMED');
       }
@@ -147,6 +206,7 @@ export function createApiRouter({ repository, verifyAdminToken, aiClassifier, ra
           category: record.category?.name || input.category,
           status: record.status || 'Pending',
           created_at: record.created_at,
+          reference_code: record.reference_code,
         },
       });
     } catch (error) {
@@ -187,6 +247,22 @@ export function createApiRouter({ repository, verifyAdminToken, aiClassifier, ra
         throw new HttpError(400, 'Feedback ID must be a valid UUID.', 'INVALID_FEEDBACK_ID');
       }
       const update = validateStatusBody(request.body);
+      if (update.action) {
+        const feedback = await repository.moderateFeedback({
+          id: request.params.id,
+          isArchived: update.action === 'archive',
+          reason: update.reason,
+        });
+        if (!feedback?.id) {
+          throw new HttpError(404, 'Feedback was not found.', 'FEEDBACK_NOT_FOUND');
+        }
+        return response.json({
+          message: update.action === 'archive'
+            ? 'Feedback archived successfully.'
+            : 'Feedback restored successfully.',
+          feedback,
+        });
+      }
       if (update.categoryId) {
         const categories = await repository.listCategories();
         if (!categories.some((category) => category.id === update.categoryId)) {
@@ -199,6 +275,28 @@ export function createApiRouter({ repository, verifyAdminToken, aiClassifier, ra
       }
 
       return response.json({ message: 'Feedback updated successfully.', feedback });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  router.get('/feedback/track/:referenceCode', trackingRateLimit, async (request, response, next) => {
+    try {
+      const { referenceCode } = request.params;
+      if (!isValidReferenceCode(referenceCode)) {
+        throw new HttpError(400, 'Enter a valid CampusVoice reference code.', 'INVALID_REFERENCE_CODE');
+      }
+
+      const feedback = await repository.getFeedbackByReferenceCode(referenceCode.toUpperCase());
+      if (!feedback) {
+        throw new HttpError(404, 'No active feedback was found for that reference code.', 'FEEDBACK_NOT_FOUND');
+      }
+
+      return response.json({
+        reference_code: feedback.reference_code,
+        status: feedback.status,
+        created_at: feedback.created_at,
+      });
     } catch (error) {
       return next(error);
     }

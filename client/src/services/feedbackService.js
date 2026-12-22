@@ -37,6 +37,7 @@ export async function getFeedback(accessToken, filters = {}) {
   if (filters.search?.trim()) params.set('search', filters.search.trim());
   if (filters.status) params.set('status', filters.status);
   if (filters.categoryId) params.set('category_id', filters.categoryId);
+  if (typeof filters.archived === 'boolean') params.set('archived', String(filters.archived));
   const query = params.toString();
   return apiRequest(`/api/feedback${query ? `?${query}` : ''}`, { accessToken });
 }
@@ -47,4 +48,8 @@ export async function updateFeedbackStatus(accessToken, feedbackId, update) {
     accessToken,
     body: update,
   });
+}
+
+export async function getTrackedFeedback(referenceCode) {
+  return apiRequest(`/api/feedback/track/${encodeURIComponent(referenceCode)}`);
 }

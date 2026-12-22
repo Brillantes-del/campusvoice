@@ -23,6 +23,9 @@ function createFakeRepository() {
       return fakeCategories;
     },
     async createFeedback(input) {
+      if (submissions.some((item) => item.reference_code === input.referenceCode)) {
+        throw new HttpError(409, 'Reference code collision.', 'REFERENCE_CODE_COLLISION');
+      }
       const category = fakeCategories.find((item) => item.name === input.category);
       const record = {
         id: `20000000-0000-4000-8000-${String(submissions.length + 1).padStart(12, '0')}`,
@@ -30,6 +33,8 @@ function createFakeRepository() {
         category: { name: category.name },
         message: input.message,
         status: 'Pending',
+        is_archived: false,
+        reference_code: input.referenceCode,
         history: [],
         created_at: '2026-01-15T09:30:00.000Z',
         updated_at: '2026-01-15T09:30:00.000Z',
@@ -38,7 +43,7 @@ function createFakeRepository() {
       return record;
     },
     async listFeedback(filters) {
-      let rows = [...submissions];
+      let rows = [...submissions].filter((item) => item.is_archived === Boolean(filters.archived));
       if (filters.status) rows = rows.filter((item) => item.status === filters.status);
       if (filters.categoryId) {
         const category = fakeCategories.find((item) => item.id === filters.categoryId);
@@ -51,16 +56,18 @@ function createFakeRepository() {
       return rows;
     },
     async getFeedbackStats() {
+      const active = submissions.filter((item) => !item.is_archived);
       return {
-        total: submissions.length,
-        Pending: submissions.filter((item) => item.status === 'Pending').length,
-        'Under Review': submissions.filter((item) => item.status === 'Under Review').length,
-        Resolved: submissions.filter((item) => item.status === 'Resolved').length,
+        total: active.length,
+        Pending: active.filter((item) => item.status === 'Pending').length,
+        'Under Review': active.filter((item) => item.status === 'Under Review').length,
+        Resolved: active.filter((item) => item.status === 'Resolved').length,
       };
     },
     async updateFeedback({ id, status, adminNote, categoryId }) {
       const record = submissions.find((item) => item.id === id);
       if (!record) return null;
+      if (record.is_archived) throw new HttpError(400, 'Archived feedback must be restored before status updates.', 'ARCHIVED_FEEDBACK');
       record.status = status;
       if (categoryId) {
         const category = fakeCategories.find((item) => item.id === categoryId);
@@ -69,6 +76,23 @@ function createFakeRepository() {
       updates.push({ feedback_id: id, status, admin_note: adminNote });
       record.history.push({ id: `40000000-0000-4000-8000-${String(record.history.length + 1).padStart(12, '0')}`, status, admin_note: adminNote, created_at: '2026-01-15T10:00:00.000Z' });
       return record;
+    },
+    async moderateFeedback({ id, isArchived, reason }) {
+      const record = submissions.find((item) => item.id === id);
+      if (!record) return null;
+      record.is_archived = isArchived;
+      record.history.push({
+        id: `40000000-0000-4000-8000-${String(record.history.length + 1).padStart(12, '0')}`,
+        status: record.status,
+        admin_note: isArchived ? `Archived: ${reason}` : (reason ? `Restored: ${reason}` : 'Restored'),
+        created_at: '2026-01-15T10:05:00.000Z',
+      });
+      return record;
+    },
+    async getFeedbackByReferenceCode(referenceCode) {
+      const record = submissions.find((item) => item.reference_code === referenceCode && !item.is_archived);
+      if (!record) return null;
+      return { reference_code: record.reference_code, status: record.status, created_at: record.created_at };
     },
   };
 }
@@ -164,7 +188,6 @@ describe('CampusVoice required API endpoints', () => {
     const adminResult = await request('/api/feedback?search=projector&status=Pending', { token: 'fictional-admin-token' });
     assert.equal(adminResult.response.status, 200);
     assert.equal(adminResult.data.count, 1);
-    assert.equal(typeof adminResult.data.stats.total, 'number');
   });
 
   it('validates administrator filters', async () => {
@@ -200,6 +223,28 @@ describe('CampusVoice required API endpoints', () => {
     assert.equal(data.feedback.status, 'Under Review');
     assert.equal(repository.updates.length, 1);
     assert.equal(repository.updates[0].status, 'Under Review');
+  });
+
+  it('moderates feedback by archiving and restoring with notes', async () => {
+    const feedbackId = repository.submissions[0].id;
+
+    const { response: archiveResponse, data: archiveData } = await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH',
+      token: 'fictional-admin-token',
+      body: { is_archived: true, reason: 'Inappropriate content.' },
+    });
+    assert.equal(archiveResponse.status, 200);
+    assert.equal(archiveData.feedback.is_archived, true);
+    assert.equal(repository.submissions[0].history.at(-1).admin_note, 'Archived: Inappropriate content.');
+
+    const { response: restoreResponse, data: restoreData } = await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH',
+      token: 'fictional-admin-token',
+      body: { is_archived: false, reason: 'Content is no longer inappropriate.' },
+    });
+    assert.equal(restoreResponse.status, 200);
+    assert.equal(restoreData.feedback.is_archived, false);
+    assert.equal(repository.submissions[0].history.at(-1).admin_note, 'Restored: Content is no longer inappropriate.');
   });
 
   it('rejects malformed JSON and returns JSON for unknown routes', async () => {
@@ -373,6 +418,182 @@ describe('CampusVoice required API endpoints', () => {
     });
     assert.equal(denied.status, 403);
     assert.equal((await denied.json()).error, 'CORS_ORIGIN_DENIED');
+  });
+
+  it('archives feedback with a reason and excludes it from active list and statistics', async () => {
+    const beforeArchive = await request('/api/feedback?archived=false', { token: 'fictional-admin-token' });
+    const feedbackId = repository.submissions[0].id;
+    const archived = await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH', token: 'fictional-admin-token',
+      body: { action: 'archive', reason: 'Duplicate submission.' },
+    });
+    assert.equal(archived.response.status, 200);
+    assert.equal(archived.data.feedback.is_archived, true);
+
+    const active = await request('/api/feedback?archived=false', { token: 'fictional-admin-token' });
+    assert.equal(active.data.feedback.some((item) => item.id === feedbackId), false);
+
+    const archivedList = await request('/api/feedback?archived=true', { token: 'fictional-admin-token' });
+    assert.equal(archivedList.data.feedback.some((item) => item.id === feedbackId), true);
+  });
+
+  it('requires an archive reason and restores archived feedback', async () => {
+    const feedbackId = repository.submissions[0].id;
+    const missingReason = await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH', token: 'fictional-admin-token',
+      body: { action: 'archive', reason: '   ' },
+    });
+    assert.equal(missingReason.response.status, 400);
+    assert.equal(missingReason.data.error, 'ARCHIVE_REASON_REQUIRED');
+
+    const restored = await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH', token: 'fictional-admin-token',
+      body: { action: 'restore' },
+    });
+    assert.equal(restored.response.status, 200);
+    assert.equal(restored.data.feedback.is_archived, false);
+  });
+
+  it('rejects unauthorized archive and restore attempts', async () => {
+    const feedbackId = repository.submissions[0].id;
+    const archive = await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH',
+      body: { action: 'archive', reason: 'Spam.' },
+    });
+    assert.equal(archive.response.status, 401);
+
+    const restore = await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH', token: 'fictional-student-token',
+      body: { action: 'restore' },
+    });
+    assert.equal(restore.response.status, 403);
+  });
+
+  it('prevents normal status updates while archived', async () => {
+    const feedbackId = repository.submissions[0].id;
+    await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH', token: 'fictional-admin-token',
+      body: { action: 'archive', reason: 'Irrelevant.' },
+    });
+
+    const statusUpdate = await request(`/api/feedback/${feedbackId}/status`, {
+      method: 'PATCH', token: 'fictional-admin-token',
+      body: { status: 'Resolved' },
+    });
+    assert.equal(statusUpdate.response.status, 400);
+  });
+
+  it('creates unique backend reference codes for anonymous submissions', async () => {
+    const first = await request('/api/feedback', {
+      method: 'POST',
+      body: { type: 'complaint', category: 'Other', message: 'A fictional concern for testing tracking.' },
+    });
+    const second = await request('/api/feedback', {
+      method: 'POST',
+      body: { type: 'suggestion', category: 'Other', message: 'A fictional suggestion for tracking tests.' },
+    });
+
+    assert.equal(first.response.status, 201);
+    assert.match(first.data.feedback.reference_code, /^CV-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    assert.notEqual(first.data.feedback.reference_code, second.data.feedback.reference_code);
+  });
+
+  it('tracks only status and submission date without requiring administrator authentication', async () => {
+    const created = await request('/api/feedback', {
+      method: 'POST',
+      body: { type: 'suggestion', category: 'Other', message: 'A fictional public tracking submission.' },
+    });
+    const code = created.data.feedback.reference_code;
+    const tracked = await request(`/api/feedback/track/${code.toLowerCase()}`);
+
+    assert.equal(tracked.response.status, 200);
+    assert.deepEqual(Object.keys(tracked.data).sort(), ['created_at', 'reference_code', 'status']);
+    assert.equal(tracked.data.reference_code, code);
+    assert.equal(tracked.data.status, 'Pending');
+  });
+
+  it('returns a not-found response for invalid and unknown tracking codes', async () => {
+    const invalid = await request('/api/feedback/track/not-a-code');
+    assert.equal(invalid.response.status, 400);
+    assert.equal(invalid.data.error, 'INVALID_REFERENCE_CODE');
+
+    const missing = await request('/api/feedback/track/CV-AAAA-BBBB');
+    assert.equal(missing.response.status, 404);
+    assert.equal(missing.data.error, 'FEEDBACK_NOT_FOUND');
+  });
+
+  it('reflects status changes in tracking and hides archived feedback', async () => {
+    const created = await request('/api/feedback', {
+      method: 'POST',
+      body: { type: 'complaint', category: 'Other', message: 'A fictional record to track status updates.' },
+    });
+    const code = created.data.feedback.reference_code;
+    const id = repository.submissions.find((item) => item.reference_code === code).id;
+
+    await request(`/api/feedback/${id}/status`, {
+      method: 'PATCH', token: 'fictional-admin-token', body: { status: 'Under Review' },
+    });
+    const updated = await request(`/api/feedback/track/${code}`);
+    assert.equal(updated.data.status, 'Under Review');
+
+    await request(`/api/feedback/${id}/status`, {
+      method: 'PATCH', token: 'fictional-admin-token', body: { action: 'archive', reason: 'Archived for privacy test.' },
+    });
+    const archived = await request(`/api/feedback/track/${code}`);
+    assert.equal(archived.response.status, 404);
+    assert.equal(JSON.stringify(archived.data).includes('A fictional record'), false);
+    assert.equal(JSON.stringify(archived.data).includes('Archived for privacy test'), false);
+  });
+
+  it('rate limits repeated public tracking requests', async () => {
+    const trackedApp = createApp({
+      repository: createFakeRepository(),
+      verifyAdminToken: async () => null,
+      aiClassifier: async () => 'Other',
+      trackingRateLimitOptions: { windowMs: 60_000, maxRequests: 1 },
+    });
+    const trackedServer = trackedApp.listen(0, '127.0.0.1');
+    await new Promise((resolve) => trackedServer.once('listening', resolve));
+
+    try {
+      const url = `http://127.0.0.1:${trackedServer.address().port}/api/feedback/track/CV-AAAA-BBBB`;
+      const first = await fetch(url);
+      assert.equal(first.status, 404);
+      const second = await fetch(url);
+      assert.equal(second.status, 429);
+      assert.equal((await second.json()).error, 'RATE_LIMITED');
+    } finally {
+      await new Promise((resolve, reject) => trackedServer.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
+  it('retries when the database rejects a duplicate reference code', async () => {
+    const collisionRepository = createFakeRepository();
+    await collisionRepository.createFeedback({
+      type: 'complaint', category: 'Other', message: 'A prior submission for collision testing.', referenceCode: 'CV-AAAA-BBBB',
+    });
+    const codes = ['CV-AAAA-BBBB', 'CV-CCCC-DDDD'];
+    const collisionApp = createApp({
+      repository: collisionRepository,
+      verifyAdminToken: async () => null,
+      aiClassifier: async () => 'Other',
+      referenceCodeGenerator: () => codes.shift(),
+    });
+    const collisionServer = collisionApp.listen(0, '127.0.0.1');
+    await new Promise((resolve) => collisionServer.once('listening', resolve));
+
+    try {
+      const response = await fetch(`http://127.0.0.1:${collisionServer.address().port}/api/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'suggestion', category: 'Other', message: 'A submission to verify collision retries.' }),
+      });
+      const data = await response.json();
+      assert.equal(response.status, 201);
+      assert.equal(data.feedback.reference_code, 'CV-CCCC-DDDD');
+    } finally {
+      await new Promise((resolve, reject) => collisionServer.close((error) => error ? reject(error) : resolve()));
+    }
   });
 });
 

@@ -57,6 +57,7 @@ function StudentFeedbackPage() {
   const [submissionState, setSubmissionState] = useState('idle');
   const [requestError, setRequestError] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [referenceCode, setReferenceCode] = useState('');
 
   function updateField(event) {
     const { name, value } = event.target;
@@ -85,6 +86,7 @@ function StudentFeedbackPage() {
         message: form.message.trim(),
       });
       setConfirmation(result?.message || 'Your feedback has been received. Thank you for speaking up.');
+      setReferenceCode(result?.feedback?.reference_code || '');
       setForm(initialForm);
       setSubmissionState('success');
     } catch (error) {
@@ -98,6 +100,7 @@ function StudentFeedbackPage() {
     setFieldErrors({});
     setRequestError('');
     setConfirmation('');
+    setReferenceCode('');
     setSubmissionState('idle');
   }
 
@@ -158,6 +161,14 @@ function StudentFeedbackPage() {
               <h2 id="form-title">Thank you for speaking up.</h2>
               <p className="success-copy">{confirmation}</p>
               <p className="success-detail">Your feedback has been submitted for review. New submissions begin as Pending.</p>
+              {referenceCode && (
+                <div className="submission-reference">
+                  <span>Your reference code</span>
+                  <strong>{referenceCode}</strong>
+                  <p>Save this code somewhere private. You will need it to check your feedback status later.</p>
+                  <a href="/track">Track my feedback →</a>
+                </div>
+              )}
               <button className="button button-primary success-button" type="button" onClick={startAnotherSubmission}>
                 Send another response
                 <span aria-hidden="true">→</span>
@@ -280,7 +291,7 @@ function StudentFeedbackPage() {
 
       <footer className="site-footer">
         <span>CampusVoice <span aria-hidden="true">·</span> Medina College</span>
-        <span>Supporting a better learning environment <a className="student-admin-link" href="/admin">Administrator</a></span>
+        <span>Supporting a better learning environment <a className="student-admin-link" href="/track">Track feedback</a><a className="student-admin-link" href="/admin">Administrator</a></span>
       </footer>
     </div>
   );

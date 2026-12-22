@@ -58,6 +58,10 @@ function mapSupabaseError(error, fallbackCode = 'DATABASE_ERROR') {
     return new HttpError(503, 'The feedback database tables are not available yet.', 'DATABASE_SCHEMA_NOT_READY');
   }
   if (error.code === '23505') {
+    const duplicateDetails = `${error.constraint || ''} ${error.details || ''} ${error.message || ''}`.toLowerCase();
+    if (duplicateDetails.includes('reference_code')) {
+      return new HttpError(409, 'A reference code collision occurred. Please retry.', 'REFERENCE_CODE_COLLISION');
+    }
     return new HttpError(409, 'A duplicate database record already exists.', 'DUPLICATE_RECORD');
   }
   if (error.code === '23503') {
@@ -98,7 +102,7 @@ export function createSupabaseRepository() {
       return data || [];
     },
 
-    async createFeedback({ type, category, message }) {
+    async createFeedback({ type, category, message, referenceCode }) {
       const serviceClient = getSupabase();
       const { data: categories, error: categoryError } = await serviceClient
         .from('categories')
@@ -119,22 +123,25 @@ export function createSupabaseRepository() {
           category_id: categoryRecord.id,
           message,
           status: 'Pending',
+          is_archived: false,
+          reference_code: referenceCode,
         })
-        .select('id,type,status,created_at,category:categories(name)')
+        .select('id,type,status,created_at,reference_code,category:categories(name)')
         .single();
       if (error) throw mapSupabaseError(error);
       return data;
     },
 
-    async listFeedback({ search, status, categoryId }) {
+    async listFeedback({ search, status, categoryId, archived = false }) {
       let query = getSupabase()
         .from('feedback')
-        .select('id,type,message,status,created_at,updated_at,category:categories(id,name),history:feedback_updates(id,status,admin_note,created_at)')
+        .select('id,type,message,status,is_archived,created_at,updated_at,category:categories(id,name),history:feedback_updates(id,status,admin_note,created_at)')
         .order('created_at', { ascending: false })
         .limit(100);
 
       if (status) query = query.eq('status', status);
       if (categoryId) query = query.eq('category_id', categoryId);
+      query = query.eq('is_archived', archived);
 
       if (search) {
         const terms = search.split(/\s+/).filter(Boolean).slice(0, 6);
@@ -165,6 +172,16 @@ export function createSupabaseRepository() {
       return Array.isArray(data) ? data[0] : data;
     },
 
+    async moderateFeedback({ id, isArchived, reason }) {
+      const { data, error } = await getSupabase().rpc('admin_moderate_feedback', {
+        p_feedback_id: id,
+        p_is_archived: isArchived,
+        p_reason: reason,
+      });
+      if (error) throw mapSupabaseError(error);
+      return Array.isArray(data) ? data[0] : data;
+    },
+
     async getHealthCategoryCount() {
       const { count, error } = await getSupabase()
         .from('categories')
@@ -179,7 +196,8 @@ export function createSupabaseRepository() {
 
       const totalResult = await serviceClient
         .from('feedback')
-        .select('id', { count: 'exact', head: true });
+        .select('id', { count: 'exact', head: true })
+        .eq('is_archived', false);
       if (totalResult.error) throw mapSupabaseError(totalResult.error);
       statusCounts.total = totalResult.count || 0;
 
@@ -187,12 +205,24 @@ export function createSupabaseRepository() {
         const statusResult = await serviceClient
           .from('feedback')
           .select('id', { count: 'exact', head: true })
-          .eq('status', status);
+          .eq('status', status)
+          .eq('is_archived', false);
         if (statusResult.error) throw mapSupabaseError(statusResult.error);
         statusCounts[status] = statusResult.count || 0;
       }
 
       return statusCounts;
+    },
+
+    async getFeedbackByReferenceCode(referenceCode) {
+      const { data, error } = await getSupabase()
+        .from('feedback')
+        .select('reference_code,status,created_at')
+        .eq('reference_code', referenceCode)
+        .eq('is_archived', false)
+        .maybeSingle();
+      if (error) throw mapSupabaseError(error);
+      return data;
     },
   };
 }

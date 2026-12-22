@@ -2,10 +2,15 @@ import { useEffect, useState } from 'react';
 import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
 import AdminLoginPage from './pages/AdminLoginPage.jsx';
 import StudentFeedbackPage from './pages/StudentFeedbackPage.jsx';
+import TrackFeedbackPage from './pages/TrackFeedbackPage.jsx';
 import { supabase } from './services/supabaseClient.js';
 
 function isAdminPath() {
   return window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
+}
+
+function isTrackingPath() {
+  return window.location.pathname === '/track';
 }
 
 function App() {
@@ -37,6 +42,7 @@ function App() {
     window.history.pushState({}, '', path);
   }
 
+  if (isTrackingPath()) return <TrackFeedbackPage />;
   if (!isAdminPath()) return <StudentFeedbackPage />;
   if (authLoading) {
     return <main className="auth-loading"><span className="auth-spinner" aria-hidden="true" /><span>Checking administrator session…</span></main>;

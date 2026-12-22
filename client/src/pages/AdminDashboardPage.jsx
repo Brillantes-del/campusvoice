@@ -24,6 +24,9 @@ function AdminDashboardPage({ session, onLogout }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [archivedView, setArchivedView] = useState(false);
+  const [archiveDialog, setArchiveDialog] = useState(false);
+  const [archiveReason, setArchiveReason] = useState('');
   const [selected, setSelected] = useState(null);
   const [statusUpdate, setStatusUpdate] = useState('');
   const [adminNote, setAdminNote] = useState('');
@@ -77,14 +80,14 @@ function AdminDashboardPage({ session, onLogout }) {
 
   function applyFilters(event) {
     event?.preventDefault();
-    loadDashboard({ search, status: statusFilter, categoryId: categoryFilter });
+    loadDashboard({ search, status: statusFilter, categoryId: categoryFilter, archived: archivedView });
   }
 
   function clearFilters() {
     setSearch('');
     setStatusFilter('');
     setCategoryFilter('');
-    loadDashboard();
+    loadDashboard({ archived: archivedView });
   }
 
   function openDetails(item) {
@@ -122,6 +125,54 @@ function AdminDashboardPage({ session, onLogout }) {
       } else {
         setError(requestError.message);
       }
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  function switchView(isArchived) {
+    setArchivedView(isArchived);
+    setSelected(null);
+    setSearch('');
+    setStatusFilter('');
+    setCategoryFilter('');
+    loadDashboard({ archived: isArchived });
+  }
+
+  async function confirmArchive() {
+    const reason = archiveReason.trim();
+    if (!selected || !reason) {
+      setError('An archive reason is required.');
+      return;
+    }
+
+    setUpdating(true);
+    setError('');
+    try {
+      await updateFeedbackStatus(accessToken, selected.id, { action: 'archive', reason });
+      setArchiveDialog(false);
+      setArchiveReason('');
+      await loadDashboard({ search, status: statusFilter, categoryId: categoryFilter, archived: false });
+      setSelected(null);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setUpdating(false);
+    }
+  }
+
+  async function restoreFeedback() {
+    if (!selected) return;
+    if (!window.confirm('Restore this feedback to the active list?')) return;
+
+    setUpdating(true);
+    setError('');
+    try {
+      await updateFeedbackStatus(accessToken, selected.id, { action: 'restore' });
+      await loadDashboard({ search, status: statusFilter, categoryId: categoryFilter, archived: true });
+      setSelected(null);
+    } catch (requestError) {
+      setError(requestError.message);
     } finally {
       setUpdating(false);
     }
@@ -172,6 +223,11 @@ function AdminDashboardPage({ session, onLogout }) {
             <span>{feedback.length} {feedback.length === 1 ? 'record' : 'records'}</span>
           </div>
 
+          <div className="archive-tabs" role="tablist" aria-label="Feedback view">
+            <button type="button" role="tab" aria-selected={!archivedView} className={!archivedView ? 'active' : ''} onClick={() => switchView(false)}>Active feedback</button>
+            <button type="button" role="tab" aria-selected={archivedView} className={archivedView ? 'active' : ''} onClick={() => switchView(true)}>Archived feedback</button>
+          </div>
+
           <form className="filter-bar" onSubmit={applyFilters}>
             <label className="search-field">
               <span aria-hidden="true">⌕</span>
@@ -207,7 +263,7 @@ function AdminDashboardPage({ session, onLogout }) {
                         </button>
                       </td>
                       <td>{item.category?.name || '—'}</td>
-                      <td><StatusBadge status={item.status} /></td>
+                      <td><StatusBadge status={item.status} />{item.is_archived && <span className="archive-label">Archived</span>}</td>
                       <td>{formatDate(item.created_at)}</td>
                       <td><button className="view-button" type="button" onClick={() => openDetails(item)}>View</button></td>
                     </tr>
@@ -233,6 +289,7 @@ function AdminDashboardPage({ session, onLogout }) {
                 <div><span>Submitted</span><strong>{formatDate(selected.created_at)}</strong></div>
                 <div><span>Category</span><strong>{selected.category?.name || '—'}</strong></div>
                 <div><span>Current status</span><StatusBadge status={selected.status} /></div>
+                <div><span>Moderation</span><strong>{selected.is_archived ? 'Archived' : 'Active'}</strong></div>
               </div>
 
               <section className="detail-message">
@@ -240,23 +297,34 @@ function AdminDashboardPage({ session, onLogout }) {
                 <p>{selected.message}</p>
               </section>
 
-              <form className="update-form" onSubmit={saveUpdate}>
-                <h3>Update feedback</h3>
-                <label htmlFor="update-status">Status</label>
-                <select id="update-status" value={statusUpdate} onChange={(event) => setStatusUpdate(event.target.value)}>
-                  {STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-                </select>
+              {selected.is_archived ? (
+                <div className="moderation-actions">
+                  <button className="button restore-button" type="button" onClick={restoreFeedback} disabled={updating}>Restore feedback</button>
+                </div>
+              ) : (
+                <>
+                  <form className="update-form" onSubmit={saveUpdate}> 
+                    <h3>Update feedback</h3>
+                    <label htmlFor="update-status">Status</label>
+                    <select id="update-status" value={statusUpdate} onChange={(event) => setStatusUpdate(event.target.value)}>
+                      {STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                    </select>
 
-                <label htmlFor="update-category">Category correction</label>
-                <select id="update-category" value={categoryUpdate} onChange={(event) => setCategoryUpdate(event.target.value)}>
-                  {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-                </select>
+                    <label htmlFor="update-category">Category correction</label>
+                    <select id="update-category" value={categoryUpdate} onChange={(event) => setCategoryUpdate(event.target.value)}>
+                      {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                    </select>
 
-                <label htmlFor="admin-note">Administrative note <span>Optional</span></label>
-                <textarea id="admin-note" value={adminNote} onChange={(event) => setAdminNote(event.target.value)} maxLength={2000} placeholder="Record an internal update or next step…" />
+                    <label htmlFor="admin-note">Administrative note <span>Optional</span></label>
+                    <textarea id="admin-note" value={adminNote} onChange={(event) => setAdminNote(event.target.value)} maxLength={2000} placeholder="Record an internal update or next step…" />
 
-                <button className="button update-button" type="submit" disabled={updating}>{updating ? 'Saving…' : 'Save update'}</button>
-              </form>
+                    <button className="button update-button" type="submit" disabled={updating}>{updating ? 'Saving…' : 'Save update'}</button>
+                  </form>
+                  <div className="moderation-actions">
+                    <button className="button archive-button" type="button" onClick={() => { setArchiveReason(''); setArchiveDialog(true); }}>Archive feedback</button>
+                  </div>
+                </>
+              )}
 
               <section className="history-section">
                 <h3>Status update history</h3>
@@ -275,6 +343,23 @@ function AdminDashboardPage({ session, onLogout }) {
               </section>
             </div>
           </aside>
+        </div>
+      )}
+
+      {archiveDialog && selected && (
+        <div className="archive-dialog-overlay" role="presentation">
+          <div className="archive-dialog" role="dialog" aria-modal="true" aria-labelledby="archive-title">
+            <p className="archive-dialog-kicker">CONFIRM MODERATION</p>
+            <h2 id="archive-title">Archive this feedback?</h2>
+            <p>The message will remain saved but will be removed from active feedback and statistics.</p>
+            <label htmlFor="archive-reason">Archive reason <span>Required</span></label>
+            <textarea id="archive-reason" value={archiveReason} onChange={(event) => setArchiveReason(event.target.value)} maxLength={2000} placeholder="Explain why this feedback is being archived…" />
+            {error && <p className="archive-dialog-error" role="alert">{error}</p>}
+            <div className="archive-dialog-actions">
+              <button type="button" className="clear-button" onClick={() => { setArchiveDialog(false); setArchiveReason(''); setError(''); }} disabled={updating}>Cancel</button>
+              <button type="button" className="button archive-confirm-button" onClick={confirmArchive} disabled={updating || !archiveReason.trim()}>{updating ? 'Archiving…' : 'Archive feedback'}</button>
+            </div>
+          </div>
         </div>
       )}
     </div>

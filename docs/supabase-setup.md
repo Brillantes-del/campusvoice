@@ -11,6 +11,10 @@ These steps create the database structure and prepare administrator authorizatio
 
 ## 2. Create the schema
 
+For a new project, run the full [schema](../supabase/schema.sql) once. For an existing project, run only unapplied SQL files from `supabase/migrations/` in date order in Supabase SQL Editor; do not rerun the full schema over existing production data.
+
+The feedback tracking migration `20261222_feedback_tracking.sql` adds a nullable `reference_code` column, a unique constraint, and an index without changing or deleting existing feedback. Existing records stay without a reference code and cannot be tracked; all new submissions receive a generated code. The reference code is not an identity field.
+
 1. Open [`../supabase/schema.sql`](../supabase/schema.sql) in the repository.
 2. Copy the full SQL file into a new SQL Editor query and run it once.
 3. In **Table Editor**, confirm that exactly these three application tables exist: `categories`, `feedback`, and `feedback_updates`.

@@ -861,6 +861,25 @@ textarea:focus-visible {
 .student-admin-link { margin-left: 0.6rem; color: var(--blue-700); text-decoration: none; }
 .student-admin-link:hover { text-decoration: underline; }
 
+.archive-tabs { display: flex; gap: 0.35rem; padding: 0.65rem 1.15rem 0; border-bottom: 1px solid #edf1f6; }
+.archive-tabs button { height: 38px; padding: 0 0.75rem; color: #718198; background: transparent; border: 0; border-bottom: 2px solid transparent; font-size: 0.76rem; cursor: pointer; }
+.archive-tabs button.active { color: var(--blue-700); border-bottom-color: var(--blue-700); font-weight: 700; }
+.archive-label { display: block; margin-top: 0.35rem; color: #9a5a18; font-size: 0.62rem; font-weight: 700; }
+.moderation-actions { display: flex; justify-content: flex-end; margin-top: 1rem; }
+.archive-button { color: #9b4b18; background: #fff7ed; border-color: #edc79d; }
+.restore-button { color: #14764d; background: #e8f7ef; border-color: #addbc5; }
+.archive-dialog-overlay { position: fixed; z-index: 50; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgb(20 39 70 / 38%); backdrop-filter: blur(3px); }
+.archive-dialog { width: min(440px, 100%); padding: 1.35rem; background: #fff; border-radius: 14px; box-shadow: 0 24px 70px rgb(20 39 70 / 22%); }
+.archive-dialog-kicker { margin: 0 0 0.4rem; color: #b65c22; font-size: 0.62rem; font-weight: 800; letter-spacing: 0.12em; }
+.archive-dialog h2 { margin: 0; color: var(--ink); font-size: 1.35rem; }
+.archive-dialog > p:not(.archive-dialog-kicker):not(.archive-dialog-error) { margin: 0.55rem 0 1rem; color: #6f7f92; font-size: 0.78rem; line-height: 1.55; }
+.archive-dialog label { display: block; margin-bottom: 0.45rem; color: #52667f; font-size: 0.72rem; font-weight: 700; }
+.archive-dialog label span { color: #ad3d43; font-weight: 500; }
+.archive-dialog textarea { width: 100%; min-height: 95px; resize: vertical; padding: 0.75rem; color: #405973; border: 1px solid #dce4ef; border-radius: 8px; font: inherit; }
+.archive-dialog-error { margin: 0.55rem 0 0; color: #b83232; font-size: 0.72rem; }
+.archive-dialog-actions { display: flex; justify-content: flex-end; gap: 0.55rem; margin-top: 1rem; }
+.archive-confirm-button { background: #a94f1d; border-color: #a94f1d; }
+
 @media (max-width: 900px) {
   .page-layout {
     width: min(100% - 2rem, 680px);
@@ -1090,4 +1109,42 @@ textarea:focus-visible {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+.submission-reference { width: 100%; margin-top: 1.15rem; padding: 1rem; background: #f0f6ff; border: 1px solid #d5e5fb; border-radius: 12px; }
+.submission-reference > span, .tracking-result-heading > div > span { display: block; color: #7487a1; font-size: 0.65rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
+.submission-reference strong { display: block; margin-top: 0.4rem; color: var(--blue-900); font-size: 1.4rem; letter-spacing: 0.08em; }
+.submission-reference p { margin: 0.5rem 0; color: #64758c; font-size: 0.73rem; line-height: 1.5; }
+.submission-reference a { color: var(--blue-700); font-size: 0.76rem; font-weight: 700; text-decoration: none; }
+.submission-reference a:hover { text-decoration: underline; }
+.tracking-layout { width: min(100% - 2rem, 680px); flex: 1; margin: 2rem auto; }
+.tracking-back { display: inline-block; margin-bottom: 1rem; color: #64758c; font-size: 0.78rem; text-decoration: none; }
+.tracking-back:hover { color: var(--blue-700); }
+.tracking-card { padding: clamp(1.5rem, 5vw, 3rem); background: #fff; border: 1px solid #e5ebf3; border-radius: 20px; box-shadow: 0 16px 48px rgb(24 48 82 / 7%); }
+.tracking-icon { width: 44px; height: 44px; margin-bottom: 1.25rem; display: grid; place-items: center; color: var(--blue-700); background: #edf4ff; border-radius: 13px; font-size: 1.5rem; }
+.tracking-card h1 { margin: 0; color: var(--ink); font-size: clamp(1.8rem, 5vw, 2.45rem); letter-spacing: -0.05em; }
+.tracking-intro { max-width: 470px; margin: 0.7rem 0 1.5rem; color: #687a91; font-size: 0.85rem; line-height: 1.65; }
+.tracking-form { display: grid; }
+.tracking-form label { margin-bottom: 0.45rem; color: #304863; font-size: 0.78rem; font-weight: 700; }
+.tracking-form input { width: 100%; height: 50px; padding: 0 0.9rem; color: var(--blue-900); background: #fff; border: 1px solid #d7e0ec; border-radius: 9px; font-size: 1rem; font-weight: 700; letter-spacing: 0.07em; }
+.tracking-form input::placeholder { color: #a4b0bf; font-weight: 500; }
+.tracking-form input[aria-invalid="true"] { border-color: #d85858; }
+.tracking-help, .tracking-error { margin: 0.5rem 0 0.9rem; font-size: 0.72rem; line-height: 1.5; }
+.tracking-help { color: #75849a; }
+.tracking-error { color: #b83232; }
+.tracking-button { width: 100%; }
+.tracking-result { margin-top: 1.3rem; padding: 1rem; background: #f8fafd; border: 1px solid #e2eaf4; border-radius: 12px; }
+.tracking-result-heading { display: flex; align-items: center; gap: 0.75rem; padding-bottom: 0.9rem; border-bottom: 1px solid #e7edf5; }
+.tracking-check { width: 36px; height: 36px; display: grid; place-items: center; color: #19794f; background: #e4f6ec; border-radius: 50%; }
+.tracking-result-heading strong { display: block; margin-top: 0.3rem; color: #18395f; font-size: 1rem; letter-spacing: 0.06em; }
+.tracking-status-row, .tracking-date { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 0.85rem; color: #64758c; font-size: 0.75rem; }
+.tracking-result > p { margin: 0.75rem 0 0; color: #516780; font-size: 0.8rem; line-height: 1.55; }
+.tracking-date { margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid #e7edf5; }
+.tracking-date strong { color: #304863; font-weight: 600; }
+.tracking-privacy { margin: 1.2rem 0 0; color: #8391a3; font-size: 0.69rem; line-height: 1.55; }
+.tracking-footer { margin-top: auto; }
+@media (max-width: 560px) {
+  .tracking-layout { width: min(100% - 1.25rem, 480px); margin: 1rem auto 1.5rem; }
+  .tracking-card { padding: 1.35rem 1.1rem; border-radius: 17px; }
+  .tracking-header .header-context { display: none; }
 }

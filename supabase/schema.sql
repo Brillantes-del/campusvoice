@@ -16,6 +16,8 @@ create table if not exists public.feedback (
   type text not null,
   message text not null,
   status text not null default 'Pending',
+  is_archived boolean not null default false,
+  reference_code text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint feedback_category_fk
@@ -23,6 +25,7 @@ create table if not exists public.feedback (
     on update cascade on delete restrict,
   constraint feedback_type_allowed check (type in ('complaint', 'suggestion')),
   constraint feedback_status_allowed check (status in ('Pending', 'Under Review', 'Resolved')),
+  constraint feedback_reference_code_key unique (reference_code),
   constraint feedback_message_length check (char_length(btrim(message)) between 1 and 5000),
   constraint feedback_message_trimmed check (message = btrim(message)),
   constraint feedback_message_not_whitespace check (message ~ '[^[:space:]]')
@@ -53,7 +56,8 @@ create index if not exists feedback_message_search_idx
   on public.feedback using gin (to_tsvector('simple'::regconfig, message));
 create index if not exists feedback_updates_feedback_created_idx
   on public.feedback_updates (feedback_id, created_at desc);
-
+create index if not exists feedback_archived_created_idx
+  on public.feedback (is_archived, created_at desc);
 -- Keep updated_at current when an administrator edits a feedback row.
 create or replace function public.set_feedback_updated_at()
 returns trigger
@@ -106,6 +110,13 @@ begin
     raise exception 'Invalid feedback status.' using errcode = '22023';
   end if;
 
+  if exists (
+    select 1 from public.feedback
+    where id = p_feedback_id and is_archived = true
+  ) then
+    raise exception 'Archived feedback must be restored before status updates.' using errcode = '22023';
+  end if;
+
   if p_admin_note is not null then
     p_admin_note := nullif(pg_catalog.btrim(p_admin_note), '');
     if p_admin_note is not null and pg_catalog.char_length(p_admin_note) > 2000 then
@@ -133,6 +144,67 @@ $$;
 revoke all on function public.admin_update_feedback(uuid, text, text, uuid)
   from public, anon, authenticated;
 grant execute on function public.admin_update_feedback(uuid, text, text, uuid)
+  to service_role;
+
+create or replace function public.admin_moderate_feedback(
+  p_feedback_id uuid,
+  p_is_archived boolean,
+  p_reason text default null
+)
+returns public.feedback
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  moderated_feedback public.feedback;
+  note_text text;
+begin
+  if p_is_archived is null then
+    raise exception 'Archive action is required.' using errcode = '22023';
+  end if;
+
+  if p_is_archived then
+    p_reason := nullif(pg_catalog.btrim(p_reason), '');
+    if p_reason is null then
+      raise exception 'An archive reason is required.' using errcode = '22023';
+    end if;
+    if pg_catalog.char_length(p_reason) > 2000 then
+      raise exception 'Archive reason is too long.' using errcode = '22023';
+    end if;
+    note_text := 'Archived: ' || p_reason;
+  else
+    note_text := 'Restored';
+    if p_reason is not null then
+      p_reason := nullif(pg_catalog.btrim(p_reason), '');
+      if p_reason is not null then
+        if pg_catalog.char_length(p_reason) > 2000 then
+          raise exception 'Restore reason is too long.' using errcode = '22023';
+        end if;
+        note_text := 'Restored: ' || p_reason;
+      end if;
+    end if;
+  end if;
+
+  update public.feedback
+  set is_archived = p_is_archived
+  where id = p_feedback_id
+  returning * into moderated_feedback;
+
+  if not found then
+    raise exception 'Feedback record not found.' using errcode = 'P0002';
+  end if;
+
+  insert into public.feedback_updates (feedback_id, status, admin_note)
+  values (moderated_feedback.id, moderated_feedback.status, note_text);
+
+  return moderated_feedback;
+end;
+$$;
+
+revoke all on function public.admin_moderate_feedback(uuid, boolean, text)
+  from public, anon, authenticated;
+grant execute on function public.admin_moderate_feedback(uuid, boolean, text)
   to service_role;
 
 alter table public.categories enable row level security;

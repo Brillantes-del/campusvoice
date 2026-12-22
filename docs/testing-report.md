@@ -65,7 +65,7 @@
 | DB-05 | Duplicate/inconsistent records | Inspect submit/update constraints and test duplicate paths. | Duplicate or inconsistent records are prevented or rejected. | Unique category names and database constraints are present; no duplicate test data was created. | Pass | Live mutation testing was intentionally avoided. |
 | DB-06 | Live table counts | Query categories, feedback, and feedback_updates through Supabase. | Required tables are reachable. | Categories 5, feedback 4, feedback_updates 0. | Pass | Read-only live integration check. |
 | ENV-01 | Live Supabase Auth key | Query Supabase Auth settings using the browser credentials. | The public anon/publishable key is accepted. | HTTP 200 was returned. | Pass | Live integration check. |
-| ENV-02 | Live Gemini | Call the real Gemini classifier. | A supported category is returned or safe fallback applies. | Real Gemini classification test passed. | Pass | Real integration test. |
+| ENV-02 | Live Gemini | Call the real Gemini classifier. | A supported category is returned or safe fallback applies. | Real Gemini classification test passed. | Pass | Real integration test.
 
 ## Confirmed Bugs and Fixes
 
@@ -126,3 +126,54 @@ Confirmed design checks:
 - The public submission rate limiter is process-memory based and resets on server restart or across multiple server instances. A distributed limiter would require external infrastructure, which is outside the current scope.
 - The browser is still responsible for Supabase session handling, while every protected API request is revalidated by Express.
 - Automated browser UI testing is not included; manual browser testing is required for visual and interactive login verification.
+
+## Feedback Moderation Extension
+
+### Moderation test cases
+
+| Test case ID | Feature | Test steps | Expected result | Actual result | Pass/Fail | Notes |
+|---|---|---|---|---|---|---|
+| MOD-01 | Archive feedback | Submit an administrator archive action with a reason. | Feedback is marked archived and an audit history note is added. | Mocked API returned success and archive state with `Archived:` history note. | Pass | Mocked repository test. |
+| MOD-02 | Archive reason required | Send archive action with an empty or whitespace reason. | HTTP 400 archive reason validation error. | HTTP 400 `ARCHIVE_REASON_REQUIRED`. | Pass | Server validation test. |
+| MOD-03 | Restore feedback | Send restore action for archived feedback. | Feedback becomes active and preserves its existing status. | Mocked API returned restored state and history note. | Pass | Mocked repository test. |
+| MOD-04 | Unauthorized archive | Call archive PATCH without a bearer token or with a non-admin token. | HTTP 401/403 and no archive change. | Existing administrator middleware rejected the request. | Pass | Mocked authorization test. |
+| MOD-05 | Unauthorized restore | Call restore PATCH with a non-admin token. | HTTP 403 and no restore change. | Existing administrator middleware rejected the request. | Pass | Mocked authorization test. |
+| MOD-06 | Active statistics exclusion | Archive feedback and retrieve active dashboard data. | Archived feedback is excluded from active totals and status counts. | Active list excludes archived records; server stats use active-only database filters. | Pass | Live database mutation was not performed. |
+| MOD-07 | Archived list exclusion | Request active feedback and archived feedback separately. | Active list excludes archived; archived view includes archived. | Mocked API tests passed for both filters. | Pass | Archive filter is `archived=true|false`. |
+| MOD-08 | Prevent archived status updates | Attempt normal status update on archived feedback. | Server rejects the status update. | Mocked test returned HTTP 400 `ARCHIVED_FEEDBACK`. | Pass | SQL function also includes server-side archive guard. |
+| MOD-09 | Existing status updates | Update an active feedback status and optional note. | Status and history update normally. | Existing status test continued to pass. | Pass | Normal active status behavior preserved. |
+| MOD-10 | Anonymous submission | Submit anonymous complaint/suggestion after moderation changes. | Submission remains anonymous and starts Pending. | Existing submission tests passed. | Pass | No student identity fields were added. |
+
+### Migration and implementation summary
+
+- A safe migration was created at `supabase/migrations/20261222_feedback_moderation.sql`.
+- The migration adds `is_archived boolean not null default false` to `feedback` if missing.
+- Existing records remain unchanged and default to active.
+- No table is created or removed.
+- `admin_moderate_feedback` archives/restores feedback and records `Archived: <reason>` or `Restored: <reason>` in `feedback_updates.admin_note`.
+- `admin_update_feedback` rejects status/category changes for archived records.
+- `GET /api/feedback` accepts `archived=false` for active feedback and `archived=true` for archived feedback.
+- `PATCH /api/feedback/:id/status` accepts both `action: archive|restore` and the compatibility `is_archived: true|false` moderation shape.
+- Dashboard statistics count only active feedback.
+- The administrator interface includes active/archived tabs, archive reason confirmation, restore confirmation, and active/archived labels.
+
+## Anonymous Feedback Tracking Extension
+
+### Tracking test cases
+
+| Test case ID | Feature | Test steps | Expected result | Actual result | Pass/Fail | Notes |
+|---|---|---|---|---|---|---|
+| TRK-01 | Generate reference code | Submit anonymous feedback twice. | Backend returns random codes in `CV-XXXX-XXXX` format; codes differ. | Mocked API tests returned valid format and distinct codes. | Pass | Mocked repository; cryptographic generation is tested through the API. |
+| TRK-02 | Track without login | GET `/api/feedback/track/:referenceCode` with no token. | Only code, status, and submitted date are returned. | Mocked API returned exactly those three fields. | Pass | Mocked repository/auth. |
+| TRK-03 | Invalid code | Submit malformed code. | HTTP 400 without database lookup. | HTTP 400 `INVALID_REFERENCE_CODE`. | Pass | Mocked API test. |
+| TRK-04 | Unknown code | Submit valid-format code not present in the repository. | Generic HTTP 404. | HTTP 404 `FEEDBACK_NOT_FOUND`. | Pass | Mocked API test. |
+| TRK-05 | Track status changes | Update status as an administrator, then track the reference. | Current status is returned. | Tracking response changed to `Under Review`. | Pass | Mocked repository; status patch path remains covered. |
+| TRK-06 | Archived feedback privacy | Archive feedback, then track its code. | Generic 404; no message, reason, or archived details. | HTTP 404; response contained neither submitted text nor archive reason. | Pass | Mocked repository. |
+| TRK-07 | Tracking rate limit | Exceed tracking endpoint's configured request limit. | HTTP 429. | Second request returned HTTP 429 `RATE_LIMITED`. | Pass | Mocked Express rate-limit test. |
+| TRK-08 | Submission remains anonymous | Submit without identity fields. | Successful submission returns reference code and no student identity is requested. | Existing anonymous submission tests pass with generated code. | Pass | Mocked API test. |
+| TRK-09 | Database migration | Inspect migration for existing-data safety, unique constraint, and index. | Existing records retained; exactly three application tables; unique code lookup. | Migration adds nullable column, named unique constraint, and index only. | Pass | SQL reviewed; not applied to production by this test run. |
+
+### Integration classification and remaining checks
+
+- Tracking endpoint, code uniqueness at API level, privacy behavior, and rate limiting were tested with a mocked repository. These tests do not prove Supabase REST/Postgres persistence.
+- Final verification for this extension: 31 server tests passed, 0 failed; the React production build passed. The Gemini test was a real external API call in that run because `GEMINI_API_KEY` was configured; the tracking/database tests remained mocked.
