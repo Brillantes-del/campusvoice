@@ -19,6 +19,7 @@ function StatusBadge({ status }) {
 
 function AdminDashboardPage({ session, onLogout }) {
   const [feedback, setFeedback] = useState([]);
+  const [dashboardStats, setDashboardStats] = useState(null);
   const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -44,6 +45,7 @@ function AdminDashboardPage({ session, onLogout }) {
       ]);
       setCategories(categoryResult.categories || []);
       setFeedback(feedbackResult.feedback || []);
+      setDashboardStats(feedbackResult.stats || null);
     } catch (requestError) {
       if (requestError.status === 401 || requestError.status === 403) {
         setError('Your administrator session is no longer valid. Please sign in again.');
@@ -61,12 +63,17 @@ function AdminDashboardPage({ session, onLogout }) {
     loadDashboard();
   }, [loadDashboard]);
 
-  const stats = useMemo(() => ({
+  const stats = useMemo(() => dashboardStats ? ({
+    total: dashboardStats.total,
+    pending: dashboardStats.Pending,
+    review: dashboardStats['Under Review'],
+    resolved: dashboardStats.Resolved,
+  }) : ({
     total: feedback.length,
     pending: feedback.filter((item) => item.status === 'Pending').length,
     review: feedback.filter((item) => item.status === 'Under Review').length,
     resolved: feedback.filter((item) => item.status === 'Resolved').length,
-  }), [feedback]);
+  }), [dashboardStats, feedback]);
 
   function applyFilters(event) {
     event?.preventDefault();

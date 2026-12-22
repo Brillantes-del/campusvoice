@@ -6,7 +6,12 @@ export function getSupabaseConfiguration() {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   const anonKey = process.env.SUPABASE_ANON_KEY?.trim();
 
-  if (!url || !serviceRoleKey || !anonKey) {
+  if (
+    !url || !serviceRoleKey || !anonKey
+    || url.includes('your-project-ref')
+    || serviceRoleKey.includes('replace-with')
+    || anonKey.includes('replace-with')
+  ) {
     throw new HttpError(503, 'The database service is not configured yet.', 'DATABASE_NOT_CONFIGURED');
   }
 
@@ -70,15 +75,22 @@ function mapSupabaseError(error, fallbackCode = 'DATABASE_ERROR') {
   if (error.status >= 500 || error.code === 'ECONNRESET') {
     return new HttpError(503, 'The database service is temporarily unavailable.', 'DATABASE_UNAVAILABLE');
   }
+  if (error.message?.toLowerCase().includes('invalid api key')) {
+    return new HttpError(503, 'The database credentials are invalid or do not belong to this project.', 'DATABASE_AUTH_ERROR');
+  }
   return new HttpError(503, 'The database could not complete this request.', fallbackCode);
 }
 
 export function createSupabaseRepository() {
-  const supabase = createServiceClient();
+  let supabase;
+  const getSupabase = () => {
+    supabase ||= createServiceClient();
+    return supabase;
+  };
 
   return {
     async listCategories() {
-      const { data, error } = await supabase
+      const { data, error } = await getSupabase()
         .from('categories')
         .select('id,name,description')
         .order('name', { ascending: true });
@@ -87,7 +99,8 @@ export function createSupabaseRepository() {
     },
 
     async createFeedback({ type, category, message }) {
-      const { data: categories, error: categoryError } = await supabase
+      const serviceClient = getSupabase();
+      const { data: categories, error: categoryError } = await serviceClient
         .from('categories')
         .select('id,name')
         .eq('name', category)
@@ -99,7 +112,7 @@ export function createSupabaseRepository() {
         throw new HttpError(503, 'The selected feedback category is not configured.', 'CATEGORIES_NOT_CONFIGURED');
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await serviceClient
         .from('feedback')
         .insert({
           type,
@@ -114,7 +127,7 @@ export function createSupabaseRepository() {
     },
 
     async listFeedback({ search, status, categoryId }) {
-      let query = supabase
+      let query = getSupabase()
         .from('feedback')
         .select('id,type,message,status,created_at,updated_at,category:categories(id,name),history:feedback_updates(id,status,admin_note,created_at)')
         .order('created_at', { ascending: false })
@@ -136,7 +149,7 @@ export function createSupabaseRepository() {
     },
 
     async updateFeedback({ id, status, adminNote, categoryId }) {
-      const { data, error } = await supabase.rpc('admin_update_feedback', {
+      const { data, error } = await getSupabase().rpc('admin_update_feedback', {
         p_feedback_id: id,
         p_status: status,
         p_admin_note: adminNote,
@@ -153,11 +166,33 @@ export function createSupabaseRepository() {
     },
 
     async getHealthCategoryCount() {
-      const { count, error } = await supabase
+      const { count, error } = await getSupabase()
         .from('categories')
         .select('id', { count: 'exact', head: true });
       if (error) throw mapSupabaseError(error);
       return count;
+    },
+
+    async getFeedbackStats() {
+      const serviceClient = getSupabase();
+      const statusCounts = { total: 0, Pending: 0, 'Under Review': 0, Resolved: 0 };
+
+      const totalResult = await serviceClient
+        .from('feedback')
+        .select('id', { count: 'exact', head: true });
+      if (totalResult.error) throw mapSupabaseError(totalResult.error);
+      statusCounts.total = totalResult.count || 0;
+
+      for (const status of ['Pending', 'Under Review', 'Resolved']) {
+        const statusResult = await serviceClient
+          .from('feedback')
+          .select('id', { count: 'exact', head: true })
+          .eq('status', status);
+        if (statusResult.error) throw mapSupabaseError(statusResult.error);
+        statusCounts[status] = statusResult.count || 0;
+      }
+
+      return statusCounts;
     },
   };
 }

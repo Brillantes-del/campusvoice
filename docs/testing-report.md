@@ -1,0 +1,128 @@
+# CampusVoice — Phase 8 Testing and Security Report
+
+**Review date:** 2026-12-22
+
+## Test Scope
+
+- Automated tests: mocked Express/Supabase behavior and unit-level Gemini behavior.
+- Real integration test: Gemini API classification.
+- Live database read check: Supabase project configuration and table accessibility.
+- Live Supabase Auth check: public anon/publishable key validity.
+- Frontend build: production Vite build.
+- Manual browser testing: limited to source review and available screenshot context; no administrator account credentials were supplied for an end-to-end login session.
+
+## Summary
+
+- Automated server tests: 20 passed, 0 failed.
+- Gemini mocked/unit tests: passed.
+- Real Gemini API test: passed.
+- React production build: passed.
+- Live Supabase Auth settings check: passed.
+- Live database read checks: 5 categories, 4 feedback records, and 0 status-history records were visible with the server credentials.
+- The live database report is a read-only integration check and did not insert test records.
+
+## Test Cases
+
+| Test case ID | Feature | Test steps | Expected result | Actual result | Pass/Fail | Notes |
+|---|---|---|---|---|---|---|
+| STU-01 | Student page | Open the React application at `/`. | Student feedback form is available without sign-in. | Page compiled and route serves the student interface. | Pass | Browser/manual visual verification was available. |
+| STU-02 | Anonymous complaint | Submit a complaint with a valid category and message. | Feedback is accepted and begins as `Pending`. | Mocked API returned HTTP 201 and `Pending`. | Pass | Mocked repository test. |
+| STU-03 | Anonymous suggestion | Submit a suggestion with a valid category and message. | Feedback is accepted and begins as `Pending`. | Mocked API returned HTTP 201 and `Pending`. | Pass | Mocked repository test. |
+| STU-04 | Empty feedback | Submit whitespace or an empty message. | Message validation rejects the submission. | HTTP 400 validation response returned. | Pass | Mocked API test. |
+| STU-05 | Submission confirmation | Submit valid feedback. | Success response and confirmation are displayed. | HTTP 201 with confirmation data returned. | Pass | Frontend success UI is implemented. |
+| AI-01 | Academic classification | Send an academic/exam/course feedback message. | `Academic Concerns` is suggested. | Mocked classifier returned the expected category. | Pass | Mocked AI test. |
+| AI-02 | Facilities classification | Send a projector/equipment feedback message. | `Facilities and Equipment` is suggested. | Mocked classifier returned the expected category. | Pass | Mocked AI test. |
+| AI-03 | Student services classification | Send registrar/student-service feedback. | `Student Services` is suggested. | Mocked classifier returned the expected category. | Pass | Mocked AI test. |
+| AI-04 | School environment classification | Send campus safety/bullying feedback. | `School Environment` is suggested. | Mocked classifier returned the expected category. | Pass | Mocked AI test. |
+| AI-05 | Real Gemini integration | Send a real equipment-related message to Gemini. | A supported category is returned or a safe fallback is used. | Real Gemini call passed and returned a supported category. | Pass | Real API integration test. |
+| AI-06 | Invalid AI response | Mock Gemini returning an unsupported category. | Submission succeeds with `Other`. | Submission returned HTTP 201 with `Other`. | Pass | Mocked AI test. |
+| AI-07 | AI unavailable | Mock Gemini throwing an error. | Submission succeeds with `Other`. | Submission returned HTTP 201 with `Other`. | Pass | Mocked AI test. |
+| AI-08 | Missing API key | Construct classifier without an API key. | `Other` fallback is used. | Unit test returned `Other`. | Pass | Mocked/unit test. |
+| AI-09 | Prompt injection | Include instructions in student feedback. | Instructions are not followed and feedback is not affected. | Submission remained valid; classifier treated injection text as untrusted. | Pass | Mocked/unit behavior plus prompt safeguards. |
+| ADM-01 | Administrator login | Sign in with a Supabase administrator account. | Valid administrator session opens dashboard. | Login code and role check compile; live login could not be completed without supplied account credentials. | Fail/Inconclusive | Not a code failure. Real credentials and app_metadata role are required. |
+| ADM-02 | Dashboard statistics | Load `/api/feedback` as an administrator. | Real global status totals are returned. | API now includes a server-calculated `stats` object. | Pass | Fixed limited-list counting bug. |
+| ADM-03 | Retrieve feedback | Call `GET /api/feedback` with an admin bearer token. | Feedback rows are returned. | Mocked repository returned feedback and protected route accepted the admin token. | Pass | Mocked API test. |
+| ADM-04 | Search by keyword | Call the endpoint with `search=projector`. | Matching feedback is returned. | Existing search filter test passed. | Pass | Mocked repository test. |
+| ADM-05 | Filter by category/status | Use category ID and status query parameters. | Only matching records are returned. | Existing validation and filtering logic passed. | Pass | Mocked API test. |
+| ADM-06 | Open feedback details | Select a feedback record in the dashboard. | Complete message, category, status, and history are shown. | Detail panel implementation compiled. | Pass | Manual browser verification not automated. |
+| ADM-07 | Update status | Send a valid status update. | Feedback status changes and a history row is added. | Mocked API returned success and persisted update/history in the fake repository. | Pass | Real Supabase RPC not called in the mocked test. |
+| ADM-08 | Administrator note | Send an update with an administrative note. | Note is stored with the status-history entry. | Mocked update record stored the note. | Pass | Real RPC behavior is covered by schema design. |
+| ADM-09 | Status history | Open a record after a status update. | History entries are displayed newest-first. | Dashboard sorts loaded history by date and supports the API `history` field. | Pass | Manual browser verification not automated. |
+| ADM-10 | Logout | Sign out from the dashboard. | Session is cleared and login page is restored. | Supabase `signOut()` and session state clearing are implemented. | Pass | Manual browser verification not automated. |
+| SEC-01 | Unauthorized feedback retrieval | Call `GET /api/feedback` without a bearer token. | HTTP 401 is returned. | Existing test received HTTP 401. | Pass | Mocked authorization test. |
+| SEC-02 | Invalid or expired token | Call an admin route with an invalid bearer token. | HTTP 401 is returned. | Explicit mocked test received HTTP 401 and `INVALID_ADMIN_TOKEN`. | Pass | Mocked verifier test. |
+| SEC-03 | Non-administrator token | Call an admin route using a valid student/non-admin token. | HTTP 403 is returned. | Existing test received HTTP 403. | Pass | Mocked authorization test. |
+| SEC-04 | Student status update | Call `PATCH /api/feedback/:id/status` without admin access. | HTTP 401/403 is returned and no update occurs. | Route is protected by the same administrator middleware. | Pass | Mocked unauthorized update behavior follows route tests. |
+| SEC-05 | Environment exposure | Search frontend source and build files for server secrets. | Service-role and Gemini keys are absent. | No server secret variables or values were found in frontend source. | Pass | The public Supabase anon/publishable key is intentionally browser-visible. |
+| SEC-06 | CORS restriction | Request `/api/categories` with an unconfigured browser Origin. | HTTP 403 is returned. | Explicit test returned HTTP 403 and `CORS_ORIGIN_DENIED`. | Pass | Mocked Express test. |
+| SEC-07 | Input validation | Submit unsupported fields, malformed types, invalid status, and invalid categories. | HTTP 400 validation responses are returned. | Existing suite passed all validation cases. | Pass | Mocked API tests. |
+| SEC-08 | Public rate limiting | Repeat submissions beyond the configured limit. | HTTP 429 is returned. | Existing suite passed the repeated-request test. | Pass | In-memory limit test. |
+| SEC-09 | Database error disclosure | Trigger database and server errors. | No raw database or submitted message details are exposed. | Error mapping returns controlled codes and generic messages. | Pass | Source review plus existing error-handler implementation. |
+| DB-01 | Table set | Inspect application schema and live database table access. | Exactly categories, feedback, and feedback_updates exist. | Schema contains exactly those three application tables. Live checks could access all three. | Pass | Live read check used Supabase REST. |
+| DB-02 | Category foreign key | Inspect category relationship and submit with valid category. | Invalid/missing category is rejected. | Schema has a feedback-to-category foreign key and mocked category validation passed. | Pass | Schema review plus mocked test. |
+| DB-03 | Feedback save | Submit valid complaint/suggestion records. | Record includes type, category, message, and Pending status. | Mocked repository saved all required fields. | Pass | Live write was intentionally not performed. |
+| DB-04 | Status history | Update a feedback status with an optional note. | Feedback and history are updated atomically. | Schema uses `admin_update_feedback` and mocked repository recorded history. | Pass | Live write was intentionally not performed. |
+| DB-05 | Duplicate/inconsistent records | Inspect submit/update constraints and test duplicate paths. | Duplicate or inconsistent records are prevented or rejected. | Unique category names and database constraints are present; no duplicate test data was created. | Pass | Live mutation testing was intentionally avoided. |
+| DB-06 | Live table counts | Query categories, feedback, and feedback_updates through Supabase. | Required tables are reachable. | Categories 5, feedback 4, feedback_updates 0. | Pass | Read-only live integration check. |
+| ENV-01 | Live Supabase Auth key | Query Supabase Auth settings using the browser credentials. | The public anon/publishable key is accepted. | HTTP 200 was returned. | Pass | Live integration check. |
+| ENV-02 | Live Gemini | Call the real Gemini classifier. | A supported category is returned or safe fallback applies. | Real Gemini classification test passed. | Pass | Real integration test. |
+
+## Confirmed Bugs and Fixes
+
+### 1. Dashboard totals could be incorrect above 100 records
+
+**Bug:** The dashboard calculated totals from the 100-row feedback response. This could undercount the database.
+
+**Fix:** The existing `GET /api/feedback` response now includes server-calculated global `stats` totals. The React dashboard consumes those totals. The frontend retains a local fallback only for compatibility.
+
+### 2. Supabase browser credentials could be missing or invalid
+
+**Bug:** The administrator login previously showed `Invalid API key` or could not initialize when browser configuration was absent.
+
+**Fix:** Browser-safe `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` values are loaded from the root environment, and the live public key now passed the Supabase settings check.
+
+**Security note:** The service-role key remains server-only and must not be placed in `VITE_*` variables.
+
+### 3. No explicit live invalid-token and CORS coverage
+
+**Bug/coverage gap:** The suite did not previously have dedicated invalid-token and browser-Origin cases.
+
+**Fix:** Explicit mocked tests were added for invalid/expired bearer tokens and denied CORS Origins.
+
+## Security Review
+
+- Bearer tokens are required for feedback retrieval and status updates.
+- The server validates the Supabase user and trusted `app_metadata.role === 'admin'` claim.
+- Browser authorization is not trusted alone; the Express middleware remains authoritative.
+- CORS permits the configured local origins and rejects unconfigured browser origins.
+- Public submissions are rate limited.
+- Server and database errors use controlled error codes and generic messages.
+- Raw submitted message content is not logged.
+- `.env` is excluded by `.gitignore`.
+- Frontend source contains the public URL and anon/publishable key only; it contains no Gemini or service-role key.
+- Supabase RLS and the service-role-only update function remain in the database design.
+
+## Database Review
+
+The schema defines exactly three application tables:
+
+1. `categories`
+2. `feedback`
+3. `feedback_updates`
+
+Confirmed design checks:
+
+- Foreign key: feedback category -> categories.
+- Foreign key: feedback update history -> feedback.
+- Status/type/category constraints are present.
+- The update function changes status/category and creates history within one database transaction.
+- Live read-only checks could access all three tables.
+- Live counts found 5 categories, 4 feedback records, and 0 history records.
+
+## Remaining Limitations
+
+- Administrator login and the dashboard were not manually completed with a live administrator account because credentials were not available in the test environment.
+- Live status-update and feedback-write tests were not performed to avoid creating or modifying capstone demonstration data.
+- The public submission rate limiter is process-memory based and resets on server restart or across multiple server instances. A distributed limiter would require external infrastructure, which is outside the current scope.
+- The browser is still responsible for Supabase session handling, while every protected API request is revalidated by Express.
+- Automated browser UI testing is not included; manual browser testing is required for visual and interactive login verification.

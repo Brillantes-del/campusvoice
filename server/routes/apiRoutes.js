@@ -167,7 +167,15 @@ export function createApiRouter({ repository, verifyAdminToken, aiClassifier, ra
     try {
       const filters = validateFeedbackQuery(request.query);
       const feedback = await repository.listFeedback(filters);
-      return response.json({ feedback, count: feedback.length, limit: DEFAULT_FEEDBACK_LIMIT });
+      const stats = typeof repository.getFeedbackStats === 'function'
+        ? await repository.getFeedbackStats()
+        : {
+            total: feedback.length,
+            Pending: feedback.filter((item) => item.status === 'Pending').length,
+            'Under Review': feedback.filter((item) => item.status === 'Under Review').length,
+            Resolved: feedback.filter((item) => item.status === 'Resolved').length,
+          };
+      return response.json({ feedback, count: feedback.length, stats, limit: DEFAULT_FEEDBACK_LIMIT });
     } catch (error) {
       return next(error);
     }

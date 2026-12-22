@@ -34,7 +34,7 @@ Use the dashboard's **Project Settings → API** page to find the project URL an
 
 - `SUPABASE_URL`: project URL, used by the server.
 - `SUPABASE_ANON_KEY`: public/anon key, used for Supabase Auth sign-in in the browser if needed. A public anon key is not an administrator credential; RLS still applies.
-- `SUPABASE_SERVICE_ROLE_KEY`: server-only key for the backend. It bypasses RLS, so never put it in React code, a `VITE_` variable, source control, or browser requests. The server must perform authorization checks before using it.
+- `SUPABASE_SERVICE_ROLE_KEY`: server-only legacy service-role or newer secret key for the backend. It bypasses RLS, so never put it in React code, a `VITE_` variable, source control, or browser requests. The server must perform authorization checks before using it. If a service-role or secret key is exposed in chat, screenshots, source control, logs, or local files shared outside your device, revoke/rotate it in Supabase immediately.
 - `GEMINI_API_KEY`: server-only key for the later AI integration; do not add it to the frontend.
 - `PORT`: optional API port; defaults to `3001`.
 - `CLIENT_ORIGIN`: optional comma-separated list of allowed browser origins; defaults to `http://localhost:5173`.

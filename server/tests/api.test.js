@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { createApp } from '../app.js';
 import { getSupabaseConfiguration } from '../config/supabase.js';
+import { HttpError } from '../errors.js';
 
 const fakeCategories = [
   { id: '10000000-0000-4000-8000-000000000001', name: 'Academic Concerns', description: 'Classes and academic support.' },
@@ -48,6 +49,14 @@ function createFakeRepository() {
         rows = rows.filter((item) => keywords.every((word) => item.message.toLowerCase().includes(word)));
       }
       return rows;
+    },
+    async getFeedbackStats() {
+      return {
+        total: submissions.length,
+        Pending: submissions.filter((item) => item.status === 'Pending').length,
+        'Under Review': submissions.filter((item) => item.status === 'Under Review').length,
+        Resolved: submissions.filter((item) => item.status === 'Resolved').length,
+      };
     },
     async updateFeedback({ id, status, adminNote, categoryId }) {
       const record = submissions.find((item) => item.id === id);
@@ -155,6 +164,7 @@ describe('CampusVoice required API endpoints', () => {
     const adminResult = await request('/api/feedback?search=projector&status=Pending', { token: 'fictional-admin-token' });
     assert.equal(adminResult.response.status, 200);
     assert.equal(adminResult.data.count, 1);
+    assert.equal(typeof adminResult.data.stats.total, 'number');
   });
 
   it('validates administrator filters', async () => {
@@ -331,6 +341,38 @@ describe('CampusVoice required API endpoints', () => {
       },
     });
     assert.equal(injection.response.status, 201);
+  });
+
+  it('rejects invalid or expired administrator tokens', async () => {
+    const invalidApp = createApp({
+      repository: createFakeRepository(),
+      verifyAdminToken: async () => { throw new HttpError(401, 'The administrator access token is invalid or expired.', 'INVALID_ADMIN_TOKEN'); },
+      aiClassifier: async () => 'Other',
+      rateLimitOptions: { windowMs: 60_000, maxRequests: 20 },
+    });
+    const invalidServer = invalidApp.listen(0, '127.0.0.1');
+    await new Promise((resolve) => invalidServer.once('listening', resolve));
+
+    try {
+      const response = await fetch(`http://127.0.0.1:${invalidServer.address().port}/api/feedback`, {
+        headers: { Authorization: 'Bearer expired-token' },
+      });
+      assert.equal(response.status, 401);
+      assert.equal((await response.json()).error, 'INVALID_ADMIN_TOKEN');
+    } finally {
+      await new Promise((resolve, reject) => invalidServer.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
+  it('rejects browser requests from an unconfigured CORS origin', async () => {
+    const { response, data } = await request('/api/categories', {});
+    assert.equal(response.status, 200);
+
+    const denied = await fetch(`${baseUrl}/api/categories`, {
+      headers: { Origin: 'https://untrusted.example' },
+    });
+    assert.equal(denied.status, 403);
+    assert.equal((await denied.json()).error, 'CORS_ORIGIN_DENIED');
   });
 });
 
