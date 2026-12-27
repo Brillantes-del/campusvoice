@@ -194,3 +194,7 @@ Run these checks after deployment:
 The backend automatically includes `https://campusvoice-steel.vercel.app` in allowed CORS origins. `CLIENT_ORIGIN` may add custom origins but will not remove this confirmed frontend origin.
 
 The public tracking endpoint intentionally returns HTTP 404 for unknown or archived reference codes. It does not reveal whether a code exists or belongs to archived feedback.
+
+The backend provides explicit Vercel function entrypoints for `/api/health`, `/api/categories`, `/api/feedback`, status updates, and `/api/feedback/track/:referenceCode`, in addition to the Express app. This is important for nested paths such as tracking; after changing these files, redeploy the backend project.
+
+The feedback-list validator tolerates the `path` and numeric query keys Vercel may add for catch-all routing, but continues to reject other unsupported filters.

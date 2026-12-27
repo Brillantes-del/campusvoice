@@ -596,7 +596,7 @@ describe('CampusVoice required API endpoints', () => {
     }
   });
 
-  it('rejects unsupported feedback filter keys', async () => {
+  it('accepts Vercel catch-all routing keys but rejects unknown feedback filters', async () => {
     const catchAllApp = createApp({
       repository: createFakeRepository(),
       verifyAdminToken: async (token) => token === 'fictional-admin-token'
@@ -609,6 +609,11 @@ describe('CampusVoice required API endpoints', () => {
     await new Promise((resolve) => catchAllServer.once('listening', resolve));
 
     try {
+      const internalRoute = await fetch(`http://127.0.0.1:${catchAllServer.address().port}/api/feedback?path=feedback&0=index`, {
+        headers: { Authorization: 'Bearer fictional-admin-token' },
+      });
+      assert.equal(internalRoute.status, 200);
+
       const response = await fetch(`http://127.0.0.1:${catchAllServer.address().port}/api/feedback?unknown=value`, {
         headers: { Authorization: 'Bearer fictional-admin-token' },
       });

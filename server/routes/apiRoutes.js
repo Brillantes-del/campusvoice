@@ -66,8 +66,10 @@ function validateFeedbackBody(body) {
 
 function validateFeedbackQuery(query) {
   const allowedFields = ['search', 'status', 'category_id', 'archived'];
+  const vercelRoutingFields = new Set(['path']);
   for (const key of Object.keys(query)) {
-    if (!allowedFields.includes(key)) {
+    if (/^\d+$/.test(key)) vercelRoutingFields.add(key);
+    if (!allowedFields.includes(key) && !vercelRoutingFields.has(key)) {
       throw new HttpError(400, 'Use only search, status, category_id, and archived filters.', 'UNSUPPORTED_FILTER');
     }
   }
