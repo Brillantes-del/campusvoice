@@ -23,6 +23,13 @@ export function createApp({ repository = createSupabaseRepository(), verifyAdmin
     },
   }));
   app.use(express.json({ limit: '12kb', strict: true }));
+  app.get('/api/health', (_request, response) => {
+    response.json({
+      status: 'ok',
+      databaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY),
+      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    });
+  });
   app.use('/api', createApiRouter({ repository, verifyAdminToken, aiClassifier, rateLimitOptions, trackingRateLimitOptions, referenceCodeGenerator }));
 
   app.use((_request, response) => {

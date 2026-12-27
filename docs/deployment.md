@@ -52,7 +52,15 @@ GET    https://campusvoice-api.vercel.app/api/feedback
 PATCH  https://campusvoice-api.vercel.app/api/feedback/<feedback-id>/status
 ```
 
-The server package has a serverless-compatible export in `server/server.js`. It only calls `app.listen()` outside Vercel.
+The backend also includes an explicit Vercel catch-all entrypoint at `server/api/[...path].js`. It forwards every `/api/...` request to the existing Express app, so `/api/categories`, `/api/feedback`, and `/api/feedback/track/:referenceCode` remain unchanged. `server/server.js` exports the app and calls `app.listen()` only outside Vercel.
+
+After deployment, first open:
+
+```text
+https://campusvoice-backend.vercel.app/api/health
+```
+
+A working response contains `status: "ok"` plus boolean database and Gemini configuration indicators. This route does not expose any key or secret value.
 
 ## 3. Deploy the React frontend project
 
