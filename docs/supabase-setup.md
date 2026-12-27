@@ -30,7 +30,9 @@ The script uses `IF NOT EXISTS` for tables/indexes and replaces its helper funct
 3. Do not put this claim in `user_metadata`: users can edit their own user metadata, so it is not suitable for authorization.
 4. Sign in again or refresh the administrator's session after changing app metadata so the new claim is present in the access token.
 
-The SQL helper `public.is_campusvoice_admin()` reads this trusted JWT claim. Policies for feedback and update history use that helper. The backend must also verify the bearer token with Supabase Auth and check `user.app_metadata.role === 'admin'` before serving management endpoints.
+### Production redirect URLs
+
+In **Authentication → URL Configuration**, set the Site URL to the production frontend URL and add exact allowed URLs for the custom domain and Vercel previews. Password sign-in in the current dashboard does not require an OAuth callback, but allowlisting the deployed `/admin` origin prevents future Auth redirects and email flows from falling back incorrectly.
 
 ## 4. Keys and environment variables
 

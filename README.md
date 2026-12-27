@@ -35,3 +35,11 @@ Run `npm test --workspace server` for API and service tests. The API tests use m
 ## API documentation
 
 See [docs/api.md](docs/api.md) for endpoint details, response shapes, authentication, rate limiting, and database migration instructions.
+
+## Production deployment
+
+See [docs/deployment.md](docs/deployment.md) for Vercel frontend/API project setup, serverless Express configuration, environment variables, CORS, and Supabase redirects.
+
+The recommended setup uses two Vercel projects: Root Directory `client` for the React frontend and Root Directory `server` for the Express API. Set `VITE_API_BASE_URL` to the backend HTTPS origin and `CLIENT_ORIGIN` to the exact frontend origin.
+
+No live deployment is claimed or performed by the repository configuration alone.
