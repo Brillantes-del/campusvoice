@@ -224,6 +224,22 @@ export function createSupabaseRepository() {
       if (error) throw mapSupabaseError(error);
       return data;
     },
+
+    async getSchemaStatus() {
+      const serviceClient = getSupabase();
+      const archiveCheck = await serviceClient
+        .from('feedback')
+        .select('is_archived')
+        .limit(1);
+      const referenceCheck = await serviceClient
+        .from('feedback')
+        .select('reference_code')
+        .limit(1);
+      return {
+        archiveColumnReady: !archiveCheck.error,
+        referenceCodeColumnReady: !referenceCheck.error,
+      };
+    },
   };
 }
 

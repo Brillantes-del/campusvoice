@@ -6,7 +6,8 @@ import { createGeminiCategoryClassifier } from './services/geminiCategoryService
 import { createApiRouter } from './routes/apiRoutes.js';
 
 function getAllowedOrigins() {
-  const configuredOrigins = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+  const configuredOrigins = process.env.CLIENT_ORIGIN
+    || 'https://campusvoice-steel.vercel.app,http://localhost:5173,http://127.0.0.1:5173';
   return configuredOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
 }
 
@@ -23,12 +24,25 @@ export function createApp({ repository = createSupabaseRepository(), verifyAdmin
     },
   }));
   app.use(express.json({ limit: '12kb', strict: true }));
-  app.get('/api/health', (_request, response) => {
-    response.json({
-      status: 'ok',
-      databaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY),
-      geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
-    });
+  app.get('/api/health', async (_request, response, next) => {
+    try {
+      let referenceCodeColumnReady = false;
+      let archiveColumnReady = false;
+      if (typeof repository.getSchemaStatus === 'function') {
+        const status = await repository.getSchemaStatus();
+        referenceCodeColumnReady = status.referenceCodeColumnReady;
+        archiveColumnReady = status.archiveColumnReady;
+      }
+      response.json({
+        status: 'ok',
+        databaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY),
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        referenceCodeColumnReady,
+        archiveColumnReady,
+      });
+    } catch (error) {
+      next(error);
+    }
   });
   app.use('/api', createApiRouter({ repository, verifyAdminToken, aiClassifier, rateLimitOptions, trackingRateLimitOptions, referenceCodeGenerator }));
 

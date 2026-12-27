@@ -57,7 +57,7 @@ The backend also includes an explicit Vercel catch-all entrypoint at `server/api
 After deployment, first open:
 
 ```text
-https://campusvoice-backend.vercel.app/api/health
+https://campusvoice-api.vercel.app/api/health
 ```
 
 A working response contains `status: "ok"` plus boolean database and Gemini configuration indicators. This route does not expose any key or secret value.
@@ -77,7 +77,7 @@ In Vercel:
 Example frontend URL:
 
 ```text
-https://campusvoice.vercel.app
+https://campusvoice-steel.vercel.app
 ```
 
 The SPA route configuration serves `/admin` and `/track` through `index.html`. Set `VITE_API_BASE_URL` to the deployed API origin, including `https://` and no trailing slash.
@@ -103,7 +103,7 @@ SUPABASE_URL=https://your-project-ref.supabase.co
 SUPABASE_ANON_KEY=your-public-anon-or-publishable-key
 SUPABASE_SERVICE_ROLE_KEY=your-server-only-service-role-or-secret-key
 GEMINI_API_KEY=your-server-only-gemini-key
-CLIENT_ORIGIN=https://campusvoice.vercel.app
+CLIENT_ORIGIN=https://campusvoice-steel.vercel.app
 TRUST_PROXY=true
 ```
 
@@ -128,10 +128,10 @@ Do not add `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, or a server `.env` fil
 In the Supabase dashboard:
 
 1. Open **Authentication → URL Configuration**.
-2. Set **Site URL** to the production frontend URL, for example `https://campusvoice.vercel.app`.
+2. Set **Site URL** to `https://campusvoice-steel.vercel.app`.
 3. Add exact allowed redirect URLs as needed:
    - `http://localhost:5173/**`
-   - `https://campusvoice.vercel.app/**`
+   - `https://campusvoice-steel.vercel.app/**`
    - Production custom-domain URLs.
 4. If password sign-in is used, no OAuth redirect callback is required by the current implementation, but the Site URL and admin route should still be allowlisted for future Auth flows.
 5. Create at least one administrator account.
