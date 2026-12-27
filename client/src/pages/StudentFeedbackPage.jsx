@@ -58,6 +58,7 @@ function StudentFeedbackPage() {
   const [requestError, setRequestError] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [referenceCode, setReferenceCode] = useState('');
+  const [codeCopied, setCodeCopied] = useState(false);
 
   function updateField(event) {
     const { name, value } = event.target;
@@ -87,6 +88,7 @@ function StudentFeedbackPage() {
       });
       setConfirmation(result?.message || 'Your feedback has been received. Thank you for speaking up.');
       setReferenceCode(result?.feedback?.reference_code || '');
+      setCodeCopied(false);
       setForm(initialForm);
       setSubmissionState('success');
     } catch (error) {
@@ -101,7 +103,31 @@ function StudentFeedbackPage() {
     setRequestError('');
     setConfirmation('');
     setReferenceCode('');
+    setCodeCopied(false);
     setSubmissionState('idle');
+  }
+
+  async function copyReferenceCode() {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(referenceCode);
+      } else {
+        const temporaryInput = document.createElement('textarea');
+        temporaryInput.value = referenceCode;
+        temporaryInput.setAttribute('readonly', '');
+        temporaryInput.style.position = 'fixed';
+        temporaryInput.style.opacity = '0';
+        document.body.appendChild(temporaryInput);
+        temporaryInput.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(temporaryInput);
+        if (!copied) throw new Error('Clipboard copy is unavailable.');
+      }
+      setCodeCopied(true);
+    } catch {
+      setCodeCopied(false);
+      window.alert('Could not copy automatically. Please select and copy the reference code.');
+    }
   }
 
   return (
@@ -164,7 +190,12 @@ function StudentFeedbackPage() {
               {referenceCode && (
                 <div className="submission-reference">
                   <span>Your reference code</span>
-                  <strong>{referenceCode}</strong>
+                  <div className="submission-reference-code-row">
+                    <strong>{referenceCode}</strong>
+                    <button className="copy-reference-button" type="button" onClick={copyReferenceCode}>
+                      {codeCopied ? 'Copied' : 'Copy code'}
+                    </button>
+                  </div>
                   <p>Save this code somewhere private. You will need it to check your feedback status later.</p>
                   <a href="/track">Track my feedback →</a>
                 </div>

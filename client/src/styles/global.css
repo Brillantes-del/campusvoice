@@ -1148,3 +1148,9 @@ textarea:focus-visible {
   .tracking-card { padding: 1.35rem 1.1rem; border-radius: 17px; }
   .tracking-header .header-context { display: none; }
 }
+
+.submission-reference-code-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.35rem; }
+.submission-reference-code-row strong { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.copy-reference-button { min-height: 38px; flex: 0 0 auto; padding: 0.45rem 0.75rem; color: var(--blue-700); background: #fff; border: 1px solid #c8dbf4; border-radius: 8px; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
+.copy-reference-button:hover { background: #e8f1ff; }
+.copy-reference-button:focus-visible { outline: 3px solid rgb(52 120 223 / 35%); outline-offset: 2px; }
