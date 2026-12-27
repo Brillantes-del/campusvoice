@@ -6,9 +6,16 @@ import { createGeminiCategoryClassifier } from './services/geminiCategoryService
 import { createApiRouter } from './routes/apiRoutes.js';
 
 function getAllowedOrigins() {
-  const configuredOrigins = process.env.CLIENT_ORIGIN
-    || 'https://campusvoice-steel.vercel.app,http://localhost:5173,http://127.0.0.1:5173';
-  return configuredOrigins.split(',').map((origin) => origin.trim()).filter(Boolean);
+  const configuredOrigins = process.env.CLIENT_ORIGIN || '';
+  const productionOrigins = [
+    'https://campusvoice-steel.vercel.app',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ];
+  return [...new Set([
+    ...configuredOrigins.split(',').map((origin) => origin.trim()),
+    ...productionOrigins,
+  ].filter(Boolean))];
 }
 
 export function createApp({ repository = createSupabaseRepository(), verifyAdminToken = verifySupabaseAdminToken, aiClassifier = createGeminiCategoryClassifier(), rateLimitOptions, trackingRateLimitOptions, referenceCodeGenerator } = {}) {

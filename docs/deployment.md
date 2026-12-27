@@ -188,3 +188,9 @@ Run these checks after deployment:
 - Verify Vercel environment variables are assigned to the correct production environment.
 - Confirm Gemini API billing and model availability if AI classification is required.
 - Use a test Supabase project or separate test data before write-testing status updates and moderation.
+
+---
+
+The backend automatically includes `https://campusvoice-steel.vercel.app` in allowed CORS origins. `CLIENT_ORIGIN` may add custom origins but will not remove this confirmed frontend origin.
+
+The public tracking endpoint intentionally returns HTTP 404 for unknown or archived reference codes. It does not reveal whether a code exists or belongs to archived feedback.

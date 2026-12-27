@@ -595,5 +595,27 @@ describe('CampusVoice required API endpoints', () => {
       await new Promise((resolve, reject) => collisionServer.close((error) => error ? reject(error) : resolve()));
     }
   });
+
+  it('ignores serverless catch-all routing keys in feedback filters', async () => {
+    const catchAllApp = createApp({
+      repository: createFakeRepository(),
+      verifyAdminToken: async (token) => token === 'fictional-admin-token'
+        ? { id: '30000000-0000-4000-8000-000000000001' }
+        : null,
+      aiClassifier: async () => 'Other',
+      rateLimitOptions: { windowMs: 60_000, maxRequests: 20 },
+    });
+    const catchAllServer = catchAllApp.listen(0, '127.0.0.1');
+    await new Promise((resolve) => catchAllServer.once('listening', resolve));
+
+    try {
+      const response = await fetch(`http://127.0.0.1:${catchAllServer.address().port}/api/feedback?path=feedback&0=index`, {
+        headers: { Authorization: 'Bearer fictional-admin-token' },
+      });
+      assert.equal(response.status, 200);
+    } finally {
+      await new Promise((resolve, reject) => catchAllServer.close((error) => error ? reject(error) : resolve()));
+    }
+  });
 });
 
