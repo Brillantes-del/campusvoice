@@ -1,5 +1,7 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '')
-  || 'https://campusvoice-api.vercel.app';
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') || '';
+const isLocalHost = typeof window !== 'undefined'
+  && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+const API_BASE_URL = configuredApiBase || (isLocalHost ? '' : 'https://campusvoice-api.vercel.app');
 
 async function apiRequest(path, { method = 'GET', body, accessToken } = {}) {
   const headers = {};

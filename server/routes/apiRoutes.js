@@ -66,10 +66,8 @@ function validateFeedbackBody(body) {
 
 function validateFeedbackQuery(query) {
   const allowedFields = ['search', 'status', 'category_id', 'archived'];
-  const serverlessRoutingKeys = new Set(['path']);
   for (const key of Object.keys(query)) {
-    if (/^\d+$/.test(key)) serverlessRoutingKeys.add(key);
-    if (!allowedFields.includes(key) && !serverlessRoutingKeys.has(key)) {
+    if (!allowedFields.includes(key)) {
       throw new HttpError(400, 'Use only search, status, category_id, and archived filters.', 'UNSUPPORTED_FILTER');
     }
   }

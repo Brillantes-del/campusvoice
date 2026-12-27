@@ -596,7 +596,7 @@ describe('CampusVoice required API endpoints', () => {
     }
   });
 
-  it('ignores serverless catch-all routing keys in feedback filters', async () => {
+  it('rejects unsupported feedback filter keys', async () => {
     const catchAllApp = createApp({
       repository: createFakeRepository(),
       verifyAdminToken: async (token) => token === 'fictional-admin-token'
@@ -609,10 +609,11 @@ describe('CampusVoice required API endpoints', () => {
     await new Promise((resolve) => catchAllServer.once('listening', resolve));
 
     try {
-      const response = await fetch(`http://127.0.0.1:${catchAllServer.address().port}/api/feedback?path=feedback&0=index`, {
+      const response = await fetch(`http://127.0.0.1:${catchAllServer.address().port}/api/feedback?unknown=value`, {
         headers: { Authorization: 'Bearer fictional-admin-token' },
       });
-      assert.equal(response.status, 200);
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).error, 'UNSUPPORTED_FILTER');
     } finally {
       await new Promise((resolve, reject) => catchAllServer.close((error) => error ? reject(error) : resolve()));
     }
