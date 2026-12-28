@@ -40,16 +40,17 @@ describe('Gemini category service — mocked/unit behavior', () => {
 describe('Gemini category service — actual API', () => {
   const hasApiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
 
-  it('classifies a real feedback message with Gemini', { skip: !hasApiKey }, async () => {
-    const classifier = createGeminiCategoryClassifier({ timeoutMs: 12_000 });
-    const category = await classifier('The computer laboratory has several computers that cannot start.');
+  it('classifies representative feedback into the expected categories', { skip: !hasApiKey }, async () => {
+    const classifier = createGeminiCategoryClassifier({ timeoutMs: 20_000 });
+    const cases = [
+      ['The professor explains calculus too quickly and I need more academic support.', 'Academic Concerns'],
+      ['The classroom projector and lab computers are broken.', 'Facilities and Equipment'],
+      ['The registrar is slow to process student service requests.', 'Student Services'],
+      ['Bullying in the hallway is making students feel unsafe.', 'School Environment'],
+    ];
 
-    assert.ok([
-      'Academic Concerns',
-      'Facilities and Equipment',
-      'Student Services',
-      'School Environment',
-      'Other',
-    ].includes(category));
+    for (const [message, expectedCategory] of cases) {
+      assert.equal(await classifier(message), expectedCategory);
+    }
   });
 });

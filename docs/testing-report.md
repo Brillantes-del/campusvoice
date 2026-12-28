@@ -34,7 +34,7 @@
 | AI-02 | Facilities classification | Send a projector/equipment feedback message. | `Facilities and Equipment` is suggested. | Mocked classifier returned the expected category. | Pass | Mocked AI test. |
 | AI-03 | Student services classification | Send registrar/student-service feedback. | `Student Services` is suggested. | Mocked classifier returned the expected category. | Pass | Mocked AI test. |
 | AI-04 | School environment classification | Send campus safety/bullying feedback. | `School Environment` is suggested. | Mocked classifier returned the expected category. | Pass | Mocked AI test. |
-| AI-05 | Real Gemini integration | Send a real equipment-related message to Gemini. | A supported category is returned or a safe fallback is used. | Real Gemini call passed and returned a supported category. | Pass | Real API integration test. |
+| AI-05 | Real Gemini integration | Send an equipment-related message to Gemini. | Facilities and Equipment is classified. | Earlier test observed `Other` (the fallback), but incorrectly counted any allowlisted value as a pass. | Corrected | The test was strengthened after identifying the unavailable model. |
 | AI-06 | Invalid AI response | Mock Gemini returning an unsupported category. | Submission succeeds with `Other`. | Submission returned HTTP 201 with `Other`. | Pass | Mocked AI test. |
 | AI-07 | AI unavailable | Mock Gemini throwing an error. | Submission succeeds with `Other`. | Submission returned HTTP 201 with `Other`. | Pass | Mocked AI test. |
 | AI-08 | Missing API key | Construct classifier without an API key. | `Other` fallback is used. | Unit test returned `Other`. | Pass | Mocked/unit test. |
@@ -65,7 +65,7 @@
 | DB-05 | Duplicate/inconsistent records | Inspect submit/update constraints and test duplicate paths. | Duplicate or inconsistent records are prevented or rejected. | Unique category names and database constraints are present; no duplicate test data was created. | Pass | Live mutation testing was intentionally avoided. |
 | DB-06 | Live table counts | Query categories, feedback, and feedback_updates through Supabase. | Required tables are reachable. | Categories 5, feedback 4, feedback_updates 0. | Pass | Read-only live integration check. |
 | ENV-01 | Live Supabase Auth key | Query Supabase Auth settings using the browser credentials. | The public anon/publishable key is accepted. | HTTP 200 was returned. | Pass | Live integration check. |
-| ENV-02 | Live Gemini | Call the real Gemini classifier. | A supported category is returned or safe fallback applies. | Real Gemini classification test passed. | Pass | Real integration test.
+| ENV-02 | Live Gemini | Call the real Gemini classifier. | A supported category is returned or safe fallback applies. | Earlier permissive check allowed fallback `Other`; it did not prove successful model classification. | Corrected | See Phase 10 correction below. |
 
 ## Confirmed Bugs and Fixes
 
@@ -204,3 +204,11 @@ Confirmed design checks:
 - No live feedback submission, status change, archive, or restore was made during this final audit.
 
 This section is the latest Phase 10 status and updates earlier report text that said deployment/tracking checks had not yet been done. It does not claim every administrator interaction has been tested end-to-end.
+
+## Gemini Category Fallback Correction — 2026-12-28
+
+The student-selected category appeared to be ignored because the backend intentionally saves Gemini's validated category, not the student's selection. More importantly, all results were becoming `Other` because the configured Gemini key returned HTTP 404 for `gemini-2.5-flash` with the response that this model was no longer available to new users. The classifier caught that API error and followed its designed `Other` fallback; the previous real-API test incorrectly accepted any allowed category, including that fallback.
+
+**Fix:** The backend default model is now `gemini-3.5-flash-lite`, which the configured Gemini key lists and successfully called. A direct fictional-message test produced the expected four categories in order: Academic Concerns, Facilities and Equipment, Student Services, and School Environment. The real API test now asserts `Facilities and Equipment`, so a fallback to `Other` fails rather than passing silently.
+
+The student category selection remains an input hint/required field in the current request contract; it is not sent to Gemini or persisted as the assigned category. A clear message is classified by Gemini; a model/API failure or invalid response still intentionally falls back to `Other`.

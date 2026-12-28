@@ -44,7 +44,7 @@ Students are never asked to sign in or enter a name, email, or student ID. The r
 | API | Node.js 20.12+, Express 4 |
 | Database | Supabase PostgreSQL with Row Level Security |
 | Administrator authentication | Supabase Auth |
-| AI category suggestion | Official `@google/genai` SDK with Gemini 2.5 Flash |
+| AI category suggestion | Official `@google/genai` SDK with Gemini 3.5 Flash Lite |
 | Hosting | Vercel frontend and Vercel-compatible Express API functions |
 
 ## System architecture

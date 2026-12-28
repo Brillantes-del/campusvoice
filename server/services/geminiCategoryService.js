@@ -1,7 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { CATEGORIES } from '../config/categories.js';
 
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_TIMEOUT_MS = 8_000;
 
 export function validateGeminiCategory(value) {
@@ -66,7 +66,11 @@ ${message}
       ]);
 
       return validateGeminiCategory(response.text);
-    } catch {
+    } catch (error) {
+      console.warn('Gemini classification failed; using Other.', {
+        name: error?.name || 'UnknownError',
+        status: error?.status || null,
+      });
       return 'Other';
     } finally {
       if (timeoutId) clearTimeout(timeoutId);

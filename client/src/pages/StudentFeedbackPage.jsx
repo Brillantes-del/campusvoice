@@ -276,7 +276,7 @@ function StudentFeedbackPage() {
                   {fieldErrors.category ? (
                     <p className="field-error" id="category-error">{fieldErrors.category}</p>
                   ) : (
-                    <p className="field-help" id="category-help">Choose the topic that best fits your message.</p>
+                    <p className="field-help" id="category-help">Choose the closest match. The saved category is suggested by AI from your message and may differ.</p>
                   )}
                 </div>
 
